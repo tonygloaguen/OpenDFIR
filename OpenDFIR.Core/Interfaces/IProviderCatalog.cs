@@ -1,4 +1,4 @@
-using OpenDFIR.Core.Models;
+using OpenDFIR.Contracts.Models;
 
 namespace OpenDFIR.Core.Interfaces;
 
@@ -8,3 +8,4 @@ public interface IProviderCatalog
         string providersDirectory,
         CancellationToken cancellationToken = default);
 }
+

@@ -6,3 +6,4 @@ public interface IHashService
         string filePath,
         CancellationToken cancellationToken = default);
 }
+

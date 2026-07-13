@@ -1,4 +1,4 @@
-﻿using Avalonia;
+using Avalonia;
 using System;
 
 namespace OpenDFIR.App;
@@ -22,3 +22,4 @@ sealed class Program
             .WithInterFont()
             .LogToTrace();
 }
+

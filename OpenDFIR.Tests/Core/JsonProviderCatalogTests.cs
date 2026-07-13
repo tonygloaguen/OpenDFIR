@@ -1,4 +1,4 @@
-using OpenDFIR.Core.Enums;
+using OpenDFIR.Contracts.Enums;
 using OpenDFIR.Infrastructure.Services;
 
 namespace OpenDFIR.Tests.Core;
@@ -73,3 +73,4 @@ public sealed class JsonProviderCatalogTests
         }
     }
 }
+

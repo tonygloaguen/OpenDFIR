@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using OpenDFIR.Core.Interfaces;
-using OpenDFIR.Core.Models;
+using OpenDFIR.Contracts.Models;
 
 namespace OpenDFIR.Infrastructure.Services;
 
@@ -134,3 +134,4 @@ public sealed class JsonProviderCatalog : IProviderCatalog
         return null;
     }
 }
+

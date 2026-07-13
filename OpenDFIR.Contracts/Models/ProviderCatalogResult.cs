@@ -1,4 +1,4 @@
-namespace OpenDFIR.Core.Models;
+namespace OpenDFIR.Contracts.Models;
 
 public sealed class ProviderCatalogResult
 {
@@ -8,3 +8,4 @@ public sealed class ProviderCatalogResult
 
     public bool IsSuccess => Errors.Count == 0;
 }
+

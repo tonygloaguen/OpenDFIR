@@ -30,3 +30,4 @@ public sealed class PortableRootLocator
             $"Le fichier {MarkerFileName} est absent.");
     }
 }
+

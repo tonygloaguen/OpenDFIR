@@ -1,7 +1,8 @@
-namespace OpenDFIR.Core.Enums;
+namespace OpenDFIR.Contracts.Enums;
 
 public enum SupportedPlatform
 {
     Windows,
     Linux
 }
+

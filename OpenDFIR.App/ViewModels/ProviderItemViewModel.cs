@@ -12,3 +12,4 @@ public sealed class ProviderItemViewModel
 
     public required string Privileges { get; init; }
 }
+

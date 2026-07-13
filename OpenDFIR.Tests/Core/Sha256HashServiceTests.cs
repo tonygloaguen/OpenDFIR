@@ -29,3 +29,4 @@ public sealed class Sha256HashServiceTests
         }
     }
 }
+

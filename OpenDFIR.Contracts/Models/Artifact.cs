@@ -1,4 +1,4 @@
-namespace OpenDFIR.Core.Models;
+namespace OpenDFIR.Contracts.Models;
 
 public sealed class Artifact
 {
@@ -18,3 +18,4 @@ public sealed class Artifact
 
     public Dictionary<string, string> Metadata { get; init; } = [];
 }
+

@@ -1,4 +1,4 @@
-namespace OpenDFIR.Core.Models;
+namespace OpenDFIR.Contracts.Models;
 
 public sealed class ProviderExecutionResult
 {
@@ -18,3 +18,4 @@ public sealed class ProviderExecutionResult
 
     public bool IsSuccess => ExitCode == 0;
 }
+

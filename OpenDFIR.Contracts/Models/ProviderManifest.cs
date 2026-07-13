@@ -1,6 +1,6 @@
-using OpenDFIR.Core.Enums;
+using OpenDFIR.Contracts.Enums;
 
-namespace OpenDFIR.Core.Models;
+namespace OpenDFIR.Contracts.Models;
 
 public sealed class ProviderManifest
 {
@@ -24,3 +24,4 @@ public sealed class ProviderManifest
 
     public Dictionary<string, string> Sha256 { get; init; } = [];
 }
+

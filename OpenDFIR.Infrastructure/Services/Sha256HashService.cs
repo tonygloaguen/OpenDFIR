@@ -33,3 +33,4 @@ public sealed class Sha256HashService : IHashService
         return Convert.ToHexString(hash);
     }
 }
+

@@ -1,4 +1,4 @@
-using OpenDFIR.Core.Enums;
+using OpenDFIR.Contracts.Enums;
 
 namespace OpenDFIR.Core.Interfaces;
 
@@ -8,3 +8,4 @@ public interface IPlatformService
 
     bool IsAdministrator();
 }
+
