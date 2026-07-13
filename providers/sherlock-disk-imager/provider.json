@@ -1,0 +1,25 @@
+{
+  "id": "sherlock-disk-imager",
+  "name": "Sherlock Disk Imager",
+  "version": "local",
+  "category": "acquisition",
+  "platforms": [
+    "windows"
+  ],
+  "requiresAdministrator": true,
+  "entryPoints": {
+    "windows": "tools/windows/sherlock-disk-imager/sherlock-disk-imager.exe"
+  },
+  "inputTypes": [
+    "physical-disk",
+    "volume"
+  ],
+  "outputTypes": [
+    "raw-image",
+    "e01-image",
+    "hash-report"
+  ],
+  "sha256": {
+    "windows": "3EF75DB02B91A56D666E1291E72893194039AA63E6E89C79703D1F60AC70D498"
+  }
+}

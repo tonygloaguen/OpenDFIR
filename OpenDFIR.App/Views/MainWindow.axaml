@@ -1,22 +1,127 @@
-<Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:vm="using:OpenDFIR.App.ViewModels"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
-        x:Class="OpenDFIR.App.Views.MainWindow"
-        x:DataType="vm:MainViewModel"
-        Icon="/Assets/avalonia-logo.ico"
-        Title="OpenDFIR.App">
+<Window
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:OpenDFIR.App.ViewModels"
+    x:Class="OpenDFIR.App.Views.MainWindow"
+    x:DataType="vm:MainWindowViewModel"
+    Title="OpenDFIR"
+    Width="1100"
+    Height="700"
+    MinWidth="850"
+    MinHeight="500"
+    WindowStartupLocation="CenterScreen">
 
-    <Design.DataContext>
-        <!-- This only sets the DataContext for the previewer in an IDE,
-             to set the actual DataContext for runtime, set the DataContext property in code (look at App.axaml.cs) -->
-        <vm:MainViewModel />
-    </Design.DataContext>
+    <Grid RowDefinitions="Auto,Auto,*,Auto"
+          Margin="24">
 
-    <TextBox Text="{Binding Greeting}"
-             HorizontalAlignment="Center"
-             VerticalAlignment="Center" />
+        <StackPanel Grid.Row="0"
+                    Spacing="5"
+                    Margin="0,0,0,20">
 
+            <TextBlock Text="OpenDFIR"
+                       FontSize="30"
+                       FontWeight="Bold"/>
+
+            <TextBlock
+                Text="Orchestrateur portable DFIR Windows / Linux"
+                FontSize="15"
+                Opacity="0.7"/>
+
+            <TextBlock Text="{Binding PortableRoot}"
+                       FontFamily="Consolas"
+                       FontSize="12"
+                       Opacity="0.6"/>
+        </StackPanel>
+
+        <Border Grid.Row="1"
+                Padding="14"
+                Margin="0,0,0,18"
+                CornerRadius="6"
+                BorderThickness="1"
+                BorderBrush="#808080">
+
+            <TextBlock Text="{Binding StatusMessage}"
+                       FontWeight="SemiBold"/>
+        </Border>
+
+        <Grid Grid.Row="2"
+              ColumnDefinitions="2*,*"
+              ColumnSpacing="18">
+
+            <Border Grid.Column="0"
+                    Padding="16"
+                    CornerRadius="6"
+                    BorderThickness="1"
+                    BorderBrush="#808080">
+
+                <Grid RowDefinitions="Auto,*">
+
+                    <TextBlock Grid.Row="0"
+                               Text="Providers détectés"
+                               FontSize="20"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,14"/>
+
+                    <DataGrid Grid.Row="1"
+                              ItemsSource="{Binding Providers}"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              GridLinesVisibility="Horizontal">
+
+                        <DataGrid.Columns>
+                            <DataGridTextColumn
+                                Header="Nom"
+                                Binding="{Binding Name}"
+                                Width="2*"/>
+
+                            <DataGridTextColumn
+                                Header="Version"
+                                Binding="{Binding Version}"
+                                Width="*"/>
+
+                            <DataGridTextColumn
+                                Header="Catégorie"
+                                Binding="{Binding Category}"
+                                Width="*"/>
+
+                            <DataGridTextColumn
+                                Header="Plateformes"
+                                Binding="{Binding Platforms}"
+                                Width="*"/>
+
+                            <DataGridTextColumn
+                                Header="Privilèges"
+                                Binding="{Binding Privileges}"
+                                Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="1"
+                    Padding="16"
+                    CornerRadius="6"
+                    BorderThickness="1"
+                    BorderBrush="#808080">
+
+                <Grid RowDefinitions="Auto,*">
+
+                    <TextBlock Grid.Row="0"
+                               Text="Erreurs de découverte"
+                               FontSize="20"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,14"/>
+
+                    <ListBox Grid.Row="1"
+                             ItemsSource="{Binding DiscoveryErrors}"/>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <TextBlock Grid.Row="3"
+                   Text="OpenDFIR — socle provider V0"
+                   Margin="0,18,0,0"
+                   HorizontalAlignment="Right"
+                   Opacity="0.6"/>
+    </Grid>
 </Window>

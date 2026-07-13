@@ -4,7 +4,7 @@ namespace OpenDFIR.Core.Interfaces;
 
 public interface IProviderCatalog
 {
-    Task<IReadOnlyList<ProviderManifest>> DiscoverAsync(
+    Task<ProviderCatalogResult> DiscoverAsync(
         string providersDirectory,
         CancellationToken cancellationToken = default);
 }
