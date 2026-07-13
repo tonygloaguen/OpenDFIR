@@ -1,0 +1,17 @@
+.vs/
+.idea/
+
+**/bin/
+**/obj/
+
+TestResults/
+artifacts/
+publish/
+logs/
+temp/
+
+*.user
+*.suo
+
+tools/**
+!tools/README.md
