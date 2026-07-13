@@ -5,10 +5,10 @@
     x:Class="OpenDFIR.App.Views.MainWindow"
     x:DataType="vm:MainWindowViewModel"
     Title="OpenDFIR"
-    Width="1100"
-    Height="700"
-    MinWidth="850"
-    MinHeight="500"
+    Width="1200"
+    Height="760"
+    MinWidth="950"
+    MinHeight="620"
     WindowStartupLocation="CenterScreen">
 
     <Grid RowDefinitions="Auto,Auto,*,Auto"
@@ -22,10 +22,9 @@
                        FontSize="30"
                        FontWeight="Bold"/>
 
-            <TextBlock
-                Text="Orchestrateur portable DFIR Windows / Linux"
-                FontSize="15"
-                Opacity="0.7"/>
+            <TextBlock Text="Orchestrateur portable DFIR Windows / Linux"
+                       FontSize="15"
+                       Opacity="0.7"/>
 
             <TextBlock Text="{Binding PortableRoot}"
                        FontFamily="Consolas"
@@ -45,58 +44,114 @@
         </Border>
 
         <Grid Grid.Row="2"
-              ColumnDefinitions="2*,*"
+              ColumnDefinitions="2.2*,*"
               ColumnSpacing="18">
 
-            <Border Grid.Column="0"
-                    Padding="16"
-                    CornerRadius="6"
-                    BorderThickness="1"
-                    BorderBrush="#808080">
+            <Grid Grid.Column="0"
+				  RowDefinitions="3*,2*"
+				  RowSpacing="14">
 
-                <Grid RowDefinitions="Auto,*">
+                <Border Grid.Row="0"
+                        Padding="16"
+                        CornerRadius="6"
+                        BorderThickness="1"
+                        BorderBrush="#808080">
 
-                    <TextBlock Grid.Row="0"
-                               Text="Providers détectés"
-                               FontSize="20"
-                               FontWeight="SemiBold"
-                               Margin="0,0,0,14"/>
+                    <Grid RowDefinitions="Auto,*">
 
-                    <DataGrid Grid.Row="1"
-                              ItemsSource="{Binding Providers}"
-                              AutoGenerateColumns="False"
-                              IsReadOnly="True"
-                              GridLinesVisibility="Horizontal">
+                        <TextBlock Grid.Row="0"
+                                   Text="Providers détectés"
+                                   FontSize="20"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,14"/>
 
-                        <DataGrid.Columns>
-                            <DataGridTextColumn
-                                Header="Nom"
-                                Binding="{Binding Name}"
-                                Width="2*"/>
+                        <DataGrid Grid.Row="1"
+                                  ItemsSource="{Binding Providers}"
+                                  SelectedItem="{Binding SelectedProvider}"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  SelectionMode="Single"
+                                  GridLinesVisibility="Horizontal">
 
-                            <DataGridTextColumn
-                                Header="Version"
-                                Binding="{Binding Version}"
-                                Width="*"/>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Nom"
+                                                    Binding="{Binding Name}"
+                                                    Width="2*"/>
+                                <DataGridTextColumn Header="Disponibilité"
+                                                    Binding="{Binding Availability}"
+                                                    Width="1.5*"/>
+                                <DataGridTextColumn Header="Intégrité"
+                                                    Binding="{Binding Integrity}"
+                                                    Width="*"/>
+                                <DataGridTextColumn Header="Signature"
+                                                    Binding="{Binding Signature}"
+                                                    Width="*"/>
+                                <DataGridTextColumn Header="Plateforme"
+                                                    Binding="{Binding Platforms}"
+                                                    Width="*"/>
+                                <DataGridTextColumn Header="Privilèges"
+                                                    Binding="{Binding Privileges}"
+                                                    Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </Border>
 
-                            <DataGridTextColumn
-                                Header="Catégorie"
-                                Binding="{Binding Category}"
-                                Width="*"/>
+                <Border Grid.Row="1"
+                        Padding="16"
+                        CornerRadius="6"
+                        BorderThickness="1"
+                        BorderBrush="#808080">
 
-                            <DataGridTextColumn
-                                Header="Plateformes"
-                                Binding="{Binding Platforms}"
-                                Width="*"/>
+                    <Grid ColumnDefinitions="Auto,*"
+                          RowDefinitions="Auto,Auto,Auto,Auto"
+                          ColumnSpacing="18"
+                          RowSpacing="7">
 
-                            <DataGridTextColumn
-                                Header="Privilèges"
-                                Binding="{Binding Privileges}"
-                                Width="*"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </Grid>
-            </Border>
+                        <TextBlock Grid.Row="0"
+                                   Grid.ColumnSpan="2"
+                                   Text="Détails du provider"
+                                   FontSize="18"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,6"/>
+
+                        <TextBlock Grid.Row="1"
+                                   Grid.Column="0"
+                                   Text="Version"
+                                   FontWeight="SemiBold"/>
+                        <TextBlock Grid.Row="1"
+                                   Grid.Column="1"
+                                   Text="{Binding SelectedProvider.Version}"/>
+
+                        <TextBlock Grid.Row="2"
+                                   Grid.Column="0"
+                                   Text="Exécutable"
+                                   FontWeight="SemiBold"/>
+                        <TextBlock Grid.Row="2"
+                                   Grid.Column="1"
+                                   Text="{Binding SelectedProvider.Executable}"
+                                   FontFamily="Consolas"
+                                   TextWrapping="Wrap"/>
+
+                        <TextBlock Grid.Row="3"
+                                   Grid.Column="0"
+                                   Text="Validation"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Top"/>
+                        <ScrollViewer Grid.Row="3"
+									  Grid.Column="1"
+									  MaxHeight="180"
+									  VerticalScrollBarVisibility="Auto"
+									  HorizontalScrollBarVisibility="Disabled">
+
+							<TextBlock Text="{Binding SelectedProvider.Details}"
+									   FontFamily="Consolas"
+									   FontSize="12"
+									   TextWrapping="Wrap"/>
+						</ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
 
             <Border Grid.Column="1"
                     Padding="16"
@@ -119,7 +174,7 @@
         </Grid>
 
         <TextBlock Grid.Row="3"
-                   Text="OpenDFIR — socle provider V0"
+                   Text="OpenDFIR — Sprint 1"
                    Margin="0,18,0,0"
                    HorizontalAlignment="Right"
                    Opacity="0.6"/>

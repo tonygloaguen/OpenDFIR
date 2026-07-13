@@ -1,6 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using OpenDFIR.Infrastructure.Services;
 
@@ -8,8 +9,9 @@ namespace OpenDFIR.App.ViewModels;
 
 public sealed class MainWindowViewModel : ViewModelBase
 {
-    private string _statusMessage = "ViewModel chargé";
+    private string _statusMessage = "Initialisation d'OpenDFIR...";
     private string _portableRoot = string.Empty;
+    private ProviderItemViewModel? _selectedProvider;
 
     public MainWindowViewModel()
     {
@@ -50,70 +52,54 @@ public sealed class MainWindowViewModel : ViewModelBase
         }
     }
 
-    private async Task LoadProvidersAsync()
+    public ProviderItemViewModel? SelectedProvider
     {
-        string logPath = Path.Combine(
-            Path.GetTempPath(),
-            "opendfir-debug.log");
-
-        try
+        get => _selectedProvider;
+        set
         {
-            await File.AppendAllTextAsync(
-                logPath,
-                $"[{DateTime.Now:O}] Démarrage LoadProvidersAsync{Environment.NewLine}");
-
-            var rootLocator = new PortableRootLocator();
-
-            PortableRoot = rootLocator.FindRoot();
-
-            await File.AppendAllTextAsync(
-                logPath,
-                $"Root={PortableRoot}{Environment.NewLine}");
-
-            string providersDirectory = Path.Combine(
-                PortableRoot,
-                "providers");
-
-            await File.AppendAllTextAsync(
-                logPath,
-                $"ProvidersDirectory={providersDirectory}{Environment.NewLine}");
-
-            await File.AppendAllTextAsync(
-                logPath,
-                $"ProvidersDirectoryExists={Directory.Exists(providersDirectory)}{Environment.NewLine}");
-
-            string[] manifests = Directory.Exists(providersDirectory)
-                ? Directory.GetFiles(
-                    providersDirectory,
-                    "provider.json",
-                    SearchOption.AllDirectories)
-                : [];
-
-            await File.AppendAllTextAsync(
-                logPath,
-                $"ManifestCount={manifests.Length}{Environment.NewLine}");
-
-            foreach (string manifest in manifests)
+            if (ReferenceEquals(_selectedProvider, value))
             {
-                await File.AppendAllTextAsync(
-                    logPath,
-                    $"Manifest={manifest}{Environment.NewLine}");
+                return;
             }
 
+            _selectedProvider = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private async Task LoadProvidersAsync()
+    {
+        try
+        {
+            var rootLocator = new PortableRootLocator();
+            PortableRoot = rootLocator.FindRoot();
+
+            string providersDirectory =
+                Path.Combine(PortableRoot, "providers");
+
             var catalog = new JsonProviderCatalog();
+            var result = await catalog.DiscoverAsync(providersDirectory);
 
-            var result = await catalog.DiscoverAsync(
-                providersDirectory);
-
-            await File.AppendAllTextAsync(
-                logPath,
-                $"Providers={result.Providers.Count}; Errors={result.Errors.Count}{Environment.NewLine}");
+            var validator = new ProviderValidationService(
+                new PlatformService(),
+                new Sha256HashService(),
+                new WindowsSignatureService());
 
             Providers.Clear();
             DiscoveryErrors.Clear();
 
             foreach (var provider in result.Providers)
             {
+                var validation = await validator.ValidateAsync(
+                    provider,
+                    PortableRoot);
+
+                string availability = validation.IsReady
+                    ? validation.HasWarning
+                        ? "Prêt avec avertissement"
+                        : "Prêt"
+                    : "Indisponible";
+
                 Providers.Add(
                     new ProviderItemViewModel
                     {
@@ -122,34 +108,42 @@ public sealed class MainWindowViewModel : ViewModelBase
                         Category = provider.Category.ToString(),
                         Platforms = string.Join(", ", provider.Platforms),
                         Privileges = provider.RequiresAdministrator
-                            ? "Administrateur"
-                            : "Standard"
+                            ? ProviderItemViewModel.StateToText(
+                                validation.PrivilegeState)
+                            : "Non requis",
+                        Availability = availability,
+                        Integrity = ProviderItemViewModel.StateToText(
+                            validation.HashState),
+                        Signature = ProviderItemViewModel.StateToText(
+                            validation.SignatureState),
+                        Executable = validation.ExecutablePath,
+                        Details = string.Join(
+                            Environment.NewLine,
+                            validation.Messages),
+                        IsReady = validation.IsReady
                     });
             }
 
             foreach (string error in result.Errors)
             {
                 DiscoveryErrors.Add(error);
-
-                await File.AppendAllTextAsync(
-                    logPath,
-                    $"ERROR={error}{Environment.NewLine}");
             }
+
+            SelectedProvider = Providers.FirstOrDefault();
+
+            int readyCount = Providers.Count(provider => provider.IsReady);
 
             StatusMessage =
                 $"{Providers.Count} provider(s) détecté(s), " +
-                $"{DiscoveryErrors.Count} erreur(s).";
+                $"{readyCount} prêt(s), " +
+                $"{DiscoveryErrors.Count} erreur(s) de découverte.";
         }
         catch (Exception exception)
         {
             StatusMessage =
-                $"Erreur : {exception.Message}";
+                $"Erreur d'initialisation : {exception.Message}";
 
             DiscoveryErrors.Add(exception.ToString());
-
-            await File.AppendAllTextAsync(
-                logPath,
-                $"EXCEPTION={exception}{Environment.NewLine}");
         }
     }
 }

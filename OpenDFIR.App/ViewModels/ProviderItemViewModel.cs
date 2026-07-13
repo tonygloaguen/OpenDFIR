@@ -1,3 +1,5 @@
+using OpenDFIR.Contracts.Enums;
+
 namespace OpenDFIR.App.ViewModels;
 
 public sealed class ProviderItemViewModel
@@ -11,5 +13,26 @@ public sealed class ProviderItemViewModel
     public required string Platforms { get; init; }
 
     public required string Privileges { get; init; }
-}
 
+    public required string Availability { get; init; }
+
+    public required string Integrity { get; init; }
+
+    public required string Signature { get; init; }
+
+    public required string Executable { get; init; }
+
+    public required string Details { get; init; }
+
+    public bool IsReady { get; init; }
+
+    public static string StateToText(ValidationState state) =>
+        state switch
+        {
+            ValidationState.Ok => "OK",
+            ValidationState.Warning => "Avertissement",
+            ValidationState.Error => "Erreur",
+            ValidationState.NotApplicable => "N/A",
+            _ => "Inconnu"
+        };
+}
