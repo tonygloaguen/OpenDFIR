@@ -1,0 +1,12 @@
+using OpenDFIR.Core.Models;
+
+namespace OpenDFIR.Core.Interfaces;
+
+public interface IProviderRunner
+{
+    Task<ProviderExecutionResult> RunAsync(
+        ProviderManifest provider,
+        IReadOnlyList<string> arguments,
+        string workingDirectory,
+        CancellationToken cancellationToken = default);
+}
