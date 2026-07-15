@@ -22,6 +22,7 @@
     <ProjectReference Include="..\OpenDFIR.Core\OpenDFIR.Core.csproj" />
     <ProjectReference Include="..\OpenDFIR.Infrastructure\OpenDFIR.Infrastructure.csproj" />
     <ProjectReference Include="..\OpenDFIR.Contracts\OpenDFIR.Contracts.csproj" />
+    <ProjectReference Include="..\OpenDFIR.Investigation\OpenDFIR.Investigation.csproj" />
   </ItemGroup>
 
 </Project>
