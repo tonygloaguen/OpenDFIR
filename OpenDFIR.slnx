@@ -2,6 +2,7 @@
   <Project Path="OpenDFIR.App/OpenDFIR.App.csproj" />
   <Project Path="OpenDFIR.Contracts/OpenDFIR.Contracts.csproj" />
   <Project Path="OpenDFIR.Core/OpenDFIR.Core.csproj" />
+  <Project Path="OpenDFIR.DiskProbe/OpenDFIR.DiskProbe.csproj" />
   <Project Path="OpenDFIR.Infrastructure/OpenDFIR.Infrastructure.csproj" />
   <Project Path="OpenDFIR.Investigation/OpenDFIR.Investigation.csproj" />
   <Project Path="OpenDFIR.Tests/OpenDFIR.Tests.csproj" />

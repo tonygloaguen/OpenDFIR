@@ -4,64 +4,43 @@ namespace OpenDFIR.Investigation.Windows;
 
 internal static class DiskInfoMapper
 {
-    public static DiskBusType MapBusType(string? value)
+    public static DiskBusType MapBusType(ushort value)
     {
-        if (string.IsNullOrWhiteSpace(value))
+        return value switch
         {
-            return DiskBusType.Unknown;
-        }
-
-        return value.Trim().ToUpperInvariant() switch
-        {
-            "USB" => DiskBusType.Usb,
-            "SATA" => DiskBusType.Sata,
-            "NVME" => DiskBusType.Nvme,
-            "SAS" => DiskBusType.Sas,
-            "IDE" => DiskBusType.Ide,
-            "SD" => DiskBusType.Sd,
-            "MMC" => DiskBusType.Mmc,
-            "VIRTUAL" => DiskBusType.Virtual,
-            "FILE BACKED VIRTUAL" =>
-                DiskBusType.FileBackedVirtual,
-            "STORAGE SPACES" =>
-                DiskBusType.StorageSpaces,
-            "FIBRE CHANNEL" =>
-                DiskBusType.FibreChannel,
-            "ISCSI" => DiskBusType.Iscsi,
+            1 => DiskBusType.Sas,
+            2 => DiskBusType.Sata,
+            3 => DiskBusType.Sd,
+            4 => DiskBusType.Mmc,
+            5 => DiskBusType.Virtual,
+            6 => DiskBusType.FileBackedVirtual,
+            7 => DiskBusType.StorageSpaces,
+            8 => DiskBusType.Nvme,
+            9 => DiskBusType.Usb,
+            10 => DiskBusType.Iscsi,
             _ => DiskBusType.Unknown
         };
     }
 
     public static DiskPartitionStyle MapPartitionStyle(
-        string? value)
+        ushort value)
     {
-        if (string.IsNullOrWhiteSpace(value))
+        return value switch
         {
-            return DiskPartitionStyle.Unknown;
-        }
-
-        return value.Trim().ToUpperInvariant() switch
-        {
-            "RAW" => DiskPartitionStyle.Raw,
-            "MBR" => DiskPartitionStyle.Mbr,
-            "GPT" => DiskPartitionStyle.Gpt,
-            _ => DiskPartitionStyle.Unknown
+            1 => DiskPartitionStyle.Mbr,
+            2 => DiskPartitionStyle.Gpt,
+            _ => DiskPartitionStyle.Raw
         };
     }
 
     public static DiskHealthStatus MapHealthStatus(
-        string? value)
+        ushort value)
     {
-        if (string.IsNullOrWhiteSpace(value))
+        return value switch
         {
-            return DiskHealthStatus.Unknown;
-        }
-
-        return value.Trim().ToUpperInvariant() switch
-        {
-            "HEALTHY" => DiskHealthStatus.Healthy,
-            "WARNING" => DiskHealthStatus.Warning,
-            "UNHEALTHY" => DiskHealthStatus.Unhealthy,
+            0 => DiskHealthStatus.Healthy,
+            1 => DiskHealthStatus.Warning,
+            2 => DiskHealthStatus.Unhealthy,
             _ => DiskHealthStatus.Unknown
         };
     }
