@@ -3,16 +3,24 @@ namespace OpenDFIR.Investigation.Enums;
 public enum DiskBusType
 {
     Unknown,
+    Scsi,
+    Atapi,
+    Ata,
+    Ieee1394,
+    Ssa,
+    FibreChannel,
     Usb,
-    Sata,
-    Nvme,
+    Raid,
+    Iscsi,
     Sas,
-    Ide,
+    Sata,
     Sd,
     Mmc,
     Virtual,
     FileBackedVirtual,
     StorageSpaces,
-    FibreChannel,
-    Iscsi
+    Nvme,
+    StorageClassMemory,
+    Ufs,
+    NvmeOverFabrics
 }
