@@ -1,3 +1,5 @@
+using OpenDFIR.Investigation.Enums;
+
 namespace OpenDFIR.Investigation.Models;
 
 public sealed class PhysicalDisk
@@ -10,13 +12,16 @@ public sealed class PhysicalDisk
 
     public string SerialNumber { get; init; } = string.Empty;
 
-    public string BusType { get; init; } = string.Empty;
+    public DiskBusType BusType { get; init; } =
+        DiskBusType.Unknown;
 
     public ulong SizeBytes { get; init; }
 
-    public string PartitionStyle { get; init; } = string.Empty;
+    public DiskPartitionStyle PartitionStyle { get; init; } =
+        DiskPartitionStyle.Unknown;
 
-    public string HealthStatus { get; init; } = string.Empty;
+    public DiskHealthStatus HealthStatus { get; init; } =
+        DiskHealthStatus.Unknown;
 
     public bool IsBootDisk { get; init; }
 
@@ -26,9 +31,13 @@ public sealed class PhysicalDisk
 
     public bool IsRemovable { get; init; }
 
-    public bool IsUsb { get; init; }
+    public bool IsUsb =>
+        BusType == DiskBusType.Usb;
 
     public bool IsBitLocker { get; set; }
 
     public List<PartitionInfo> Partitions { get; } = [];
+
+    public double SizeGigabytes =>
+        Math.Round(SizeBytes / 1024d / 1024d / 1024d, 2);
 }
