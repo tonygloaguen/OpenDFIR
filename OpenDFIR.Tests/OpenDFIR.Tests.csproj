@@ -24,6 +24,19 @@
     <ProjectReference Include="..\OpenDFIR.Contracts\OpenDFIR.Contracts.csproj" />
     <ProjectReference Include="..\OpenDFIR.Investigation\OpenDFIR.Investigation.csproj" />
     <ProjectReference Include="..\OpenDFIR.ProviderHost\OpenDFIR.ProviderHost.csproj" />
+    <ProjectReference
+      Include="..\OpenDFIR.TestProvider\OpenDFIR.TestProvider.csproj"
+      ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <Target Name="CopyControlledTestProvider" AfterTargets="Build">
+    <ItemGroup>
+      <ControlledTestProviderFiles Include="..\OpenDFIR.TestProvider\bin\$(Configuration)\$(TargetFramework)\*" />
+    </ItemGroup>
+
+    <Copy
+      SourceFiles="@(ControlledTestProviderFiles)"
+      DestinationFolder="$(OutDir)controlled-test-provider" />
+  </Target>
 
 </Project>

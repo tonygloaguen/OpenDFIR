@@ -6,5 +6,6 @@
   <Project Path="OpenDFIR.Infrastructure/OpenDFIR.Infrastructure.csproj" />
   <Project Path="OpenDFIR.Investigation/OpenDFIR.Investigation.csproj" />
   <Project Path="OpenDFIR.ProviderHost/OpenDFIR.ProviderHost.csproj" />
+  <Project Path="OpenDFIR.TestProvider/OpenDFIR.TestProvider.csproj" />
   <Project Path="OpenDFIR.Tests/OpenDFIR.Tests.csproj" />
 </Solution>
