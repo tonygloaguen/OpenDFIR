@@ -9,11 +9,11 @@ artifacts/
 publish/
 logs/
 temp/
+exports/
+executions/
 
 *.user
 *.suo
 
 tools/**
 !tools/README.md
-
-exports/
