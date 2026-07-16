@@ -36,7 +36,7 @@ public sealed class ProviderHostServiceTests
                     Provider = provider,
                     PortableRoot = temporaryDirectory,
                     ExecutionsRoot = temporaryDirectory,
-                    Arguments = ["--test"]
+                    ProfileId = "test-profile"
                 };
 
             ProviderHostResult result =
@@ -52,9 +52,15 @@ public sealed class ProviderHostServiceTests
                 0,
                 result.Execution.ExitCode);
 
+            Assert.Equal("--test", runner.ReceivedArguments[0]);
+
             Assert.Equal(
-                ["--test"],
-                runner.ReceivedArguments);
+                $"--output={result.ExecutionDirectory}",
+                runner.ReceivedArguments[1]);
+
+            Assert.Equal(
+                "test-profile",
+                result.ProfileId);
 
             Assert.Equal(
                 "test-provider",
@@ -92,6 +98,21 @@ public sealed class ProviderHostServiceTests
                     Path.Combine(
                         result.ExecutionDirectory,
                         "execution.json")));
+
+            Assert.True(
+                File.Exists(
+                    Path.Combine(
+                        result.ExecutionDirectory,
+                        "artifacts.json")));
+
+            Artifact artifact = Assert.Single(
+                result.Execution.Artifacts);
+
+            Assert.Equal("csv", artifact.Type);
+            Assert.Equal(
+                "provider-output.csv",
+                artifact.Metadata["relativePath"]);
+            Assert.Equal(64, artifact.Sha256.Length);
         }
         finally
         {
@@ -135,6 +156,49 @@ public sealed class ProviderHostServiceTests
         }
     }
 
+    [Fact]
+    public async Task RunAsync_RejectsFreeArgumentsWithProfile()
+    {
+        string temporaryDirectory =
+            CreateTemporaryDirectory();
+
+        try
+        {
+            string executablePath =
+                CreateFakeExecutable(
+                    temporaryDirectory);
+
+            ProviderManifest provider =
+                CreateProvider(executablePath);
+
+            var host = new ProviderHostService(
+                new FakeProviderRunner());
+
+            var request = new ProviderRunRequest
+            {
+                Provider = provider,
+                PortableRoot = temporaryDirectory,
+                ExecutionsRoot = temporaryDirectory,
+                ProfileId = "test-profile",
+                Arguments = ["--unexpected"]
+            };
+
+            ProviderHostException exception =
+                await Assert.ThrowsAsync<ProviderHostException>(
+                    () => host.RunAsync(request));
+
+            Assert.Contains(
+                "arguments libres",
+                exception.Message);
+        }
+        finally
+        {
+            Directory.Delete(
+                temporaryDirectory,
+                recursive: true);
+        }
+    }
+
     private static ProviderManifest CreateProvider(
         string executablePath)
     {
@@ -159,7 +223,21 @@ public sealed class ProviderHostServiceTests
                 new Dictionary<string, string>
                 {
                     [platformKey] = executablePath
+                },
+            ExecutionProfiles =
+            [
+                new ProviderExecutionProfile
+                {
+                    Id = "test-profile",
+                    Name = "Test profile",
+                    Arguments =
+                    [
+                        "--test",
+                        "--output={OPENDFIR_OUTPUT_DIR}"
+                    ],
+                    TimeoutSeconds = 30
                 }
+            ]
         };
     }
 
@@ -216,6 +294,12 @@ public sealed class ProviderHostServiceTests
                 environmentVariables = null,
             CancellationToken cancellationToken = default)
         {
+            File.WriteAllText(
+                Path.Combine(
+                    workingDirectory,
+                    "provider-output.csv"),
+                "name,value\ntest,1");
+
             ReceivedArguments =
                 arguments.ToArray();
 

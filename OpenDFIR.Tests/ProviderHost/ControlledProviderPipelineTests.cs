@@ -1,5 +1,6 @@
 using System.Text.Json;
 using OpenDFIR.Contracts.Enums;
+using OpenDFIR.Contracts.Models;
 using OpenDFIR.Infrastructure.Services;
 using OpenDFIR.Investigation.Models;
 using OpenDFIR.ProviderHost.Models;
@@ -224,10 +225,24 @@ public sealed class ControlledProviderPipelineTests
                 result.ExecutionDirectory,
                 "execution.json");
 
+            string artifactsPath = Path.Combine(
+                result.ExecutionDirectory,
+                "artifacts.json");
+
             Assert.True(File.Exists(contextPath));
             Assert.True(File.Exists(stdoutPath));
             Assert.True(File.Exists(stderrPath));
             Assert.True(File.Exists(executionRecordPath));
+            Assert.True(File.Exists(artifactsPath));
+
+            Artifact providerArtifact = Assert.Single(
+                result.Execution.Artifacts,
+                artifact =>
+                    artifact.Metadata["relativePath"] ==
+                    "controlled-provider-output.json");
+
+            Assert.Equal("json", providerArtifact.Type);
+            Assert.Equal(64, providerArtifact.Sha256.Length);
 
             Assert.Equal(
                 result.Execution.StandardOutput,

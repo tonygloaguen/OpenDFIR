@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using OpenDFIR.Contracts.Models;
@@ -39,6 +40,9 @@ public sealed class ProviderHostService
 
         string platformKey = GetPlatformKey();
 
+        ProviderExecutionProfile? profile =
+            ResolveProfile(request);
+
         ValidateProvider(request.Provider, platformKey);
 
         string executablePath = Path.GetFullPath(
@@ -60,6 +64,9 @@ public sealed class ProviderHostService
             executionId.ToString("N"));
 
         Directory.CreateDirectory(executionDirectory);
+
+        Directory.CreateDirectory(
+            Path.Combine(executionDirectory, "temp"));
 
         string contextPath =
             Path.Combine(executionDirectory, "context.json");
@@ -91,28 +98,57 @@ public sealed class ProviderHostService
                         : contextPath
             };
 
+        IReadOnlyList<string> expandedArguments =
+            ExpandArguments(
+                profile?.Arguments ?? request.Arguments,
+                environment);
+
         ProviderManifest executableManifest =
             CreateExecutableManifest(
                 request.Provider,
                 platformKey,
                 executablePath);
 
+        TimeSpan? effectiveTimeout =
+            request.Timeout ??
+            (profile is null
+                ? null
+                : TimeSpan.FromSeconds(
+                    profile.TimeoutSeconds));
+
         using CancellationTokenSource timeoutSource =
             CreateTimeoutSource(
-                request.Timeout,
+                effectiveTimeout,
                 cancellationToken);
 
         Stopwatch stopwatch = Stopwatch.StartNew();
 
         try
         {
-            ProviderExecutionResult execution =
+            ProviderExecutionResult rawExecution =
                 await _providerRunner.RunAsync(
                     executableManifest,
-                    request.Arguments,
+                    expandedArguments,
                     executionDirectory,
                     environment,
                     timeoutSource.Token);
+
+            IReadOnlyList<Artifact> artifacts =
+                await CollectArtifactsAsync(
+                    request.Provider.Id,
+                    executionDirectory,
+                    cancellationToken);
+
+            var execution = new ProviderExecutionResult
+            {
+                ProviderId = rawExecution.ProviderId,
+                StartedAt = rawExecution.StartedAt,
+                CompletedAt = rawExecution.CompletedAt,
+                ExitCode = rawExecution.ExitCode,
+                StandardOutput = rawExecution.StandardOutput,
+                StandardError = rawExecution.StandardError,
+                Artifacts = artifacts
+            };
 
             stopwatch.Stop();
 
@@ -122,6 +158,8 @@ public sealed class ProviderHostService
                 ProviderId = request.Provider.Id,
                 ExecutablePath = executablePath,
                 ExecutionDirectory = executionDirectory,
+                ProfileId = request.ProfileId,
+                Arguments = expandedArguments,
                 Execution = execution,
                 Duration = stopwatch.Elapsed
             };
@@ -134,12 +172,12 @@ public sealed class ProviderHostService
         }
         catch (OperationCanceledException exception)
             when (
-                request.Timeout.HasValue &&
+                effectiveTimeout.HasValue &&
                 !cancellationToken.IsCancellationRequested)
         {
             throw new ProviderHostException(
                 $"Le provider {request.Provider.Id} a dépassé " +
-                $"le délai de {request.Timeout.Value}.",
+                $"le délai de {effectiveTimeout.Value}.",
                 exception);
         }
         catch (ProviderHostException)
@@ -182,7 +220,10 @@ public sealed class ProviderHostService
             result.IsSuccess,
             result.Execution.StartedAt,
             result.Execution.CompletedAt,
-            result.Execution.ExitCode
+            result.Execution.ExitCode,
+            result.ProfileId,
+            result.Arguments,
+            ArtifactCount = result.Execution.Artifacts.Count
         };
 
         await WriteJsonAsync(
@@ -190,6 +231,13 @@ public sealed class ProviderHostService
                 result.ExecutionDirectory,
                 "execution.json"),
             executionRecord,
+            cancellationToken);
+
+        await WriteJsonAsync(
+            Path.Combine(
+                result.ExecutionDirectory,
+                "artifacts.json"),
+            result.Execution.Artifacts,
             cancellationToken);
     }
 
@@ -263,9 +311,149 @@ public sealed class ProviderHostService
             },
             InputTypes = source.InputTypes,
             OutputTypes = source.OutputTypes,
+            ExecutionProfiles = source.ExecutionProfiles,
             Sha256 = source.Sha256
         };
     }
+
+    private static IReadOnlyList<string> ExpandArguments(
+        IReadOnlyList<string> arguments,
+        IReadOnlyDictionary<string, string> environment)
+    {
+        return arguments
+            .Select(argument =>
+            {
+                string expanded = argument;
+
+                foreach (var variable in environment)
+                {
+                    expanded = expanded.Replace(
+                        $"{{{variable.Key}}}",
+                        variable.Value,
+                        StringComparison.OrdinalIgnoreCase);
+                }
+
+                return expanded;
+            })
+            .ToArray();
+    }
+
+    private static ProviderExecutionProfile? ResolveProfile(
+        ProviderRunRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.ProfileId))
+        {
+            return null;
+        }
+
+        if (request.Arguments.Count > 0)
+        {
+            throw new ProviderHostException(
+                "Un profil d'exécution ne peut pas être combiné " +
+                "avec des arguments libres.");
+        }
+
+        ProviderExecutionProfile[] matches =
+            request.Provider.ExecutionProfiles
+                .Where(profile =>
+                    string.Equals(
+                        profile.Id,
+                        request.ProfileId,
+                        StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+
+        if (matches.Length != 1)
+        {
+            throw new ProviderHostException(
+                $"Profil {request.ProfileId} introuvable ou ambigu " +
+                $"pour le provider {request.Provider.Id}.");
+        }
+
+        if (matches[0].TimeoutSeconds <= 0)
+        {
+            throw new ProviderHostException(
+                $"Timeout invalide pour le profil {matches[0].Id}.");
+        }
+
+        return matches[0];
+    }
+
+    private static async Task<IReadOnlyList<Artifact>>
+        CollectArtifactsAsync(
+            string providerId,
+            string executionDirectory,
+            CancellationToken cancellationToken)
+    {
+        var artifacts = new List<Artifact>();
+
+        foreach (string path in Directory.EnumerateFiles(
+                     executionDirectory,
+                     "*",
+                     SearchOption.AllDirectories))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            string relativePath = Path.GetRelativePath(
+                executionDirectory,
+                path);
+
+            if (string.Equals(
+                    relativePath,
+                    "context.json",
+                    StringComparison.OrdinalIgnoreCase) ||
+                relativePath.StartsWith(
+                    $"temp{Path.DirectorySeparatorChar}",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var file = new FileInfo(path);
+
+            await using FileStream stream = new(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                64 * 1024,
+                useAsync: true);
+
+            byte[] hash = await SHA256.HashDataAsync(
+                stream,
+                cancellationToken);
+
+            artifacts.Add(
+                new Artifact
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    ProviderId = providerId,
+                    Type = GetArtifactType(file.Extension),
+                    FilePath = path,
+                    Sha256 = Convert.ToHexString(hash),
+                    SizeBytes = file.Length,
+                    CreatedAt = new DateTimeOffset(
+                        file.CreationTimeUtc,
+                        TimeSpan.Zero),
+                    Metadata = new Dictionary<string, string>
+                    {
+                        ["relativePath"] = relativePath
+                    }
+                });
+        }
+
+        return artifacts;
+    }
+
+    private static string GetArtifactType(string extension) =>
+        extension.ToLowerInvariant() switch
+        {
+            ".7z" or ".zip" => "archive",
+            ".csv" => "csv",
+            ".json" => "json",
+            ".log" => "log",
+            ".xml" => "xml",
+            _ => "file"
+        };
 
     private static CancellationTokenSource CreateTimeoutSource(
         TimeSpan? timeout,

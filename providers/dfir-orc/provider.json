@@ -1,0 +1,63 @@
+{
+  "id": "dfir-orc",
+  "name": "DFIR-ORC OpenDFIR",
+  "version": "10.3.3-opendfir.1",
+  "category": "collection",
+  "platforms": [
+    "windows"
+  ],
+  "requiresAdministrator": true,
+  "executionMode": "commandLine",
+  "entryPoints": {
+    "windows": "Tools/DFIR-ORC/configured/DFIR-ORC-OpenDFIR.exe"
+  },
+  "inputTypes": [
+    "investigation-context",
+    "windows-host"
+  ],
+  "outputTypes": [
+    "7z",
+    "csv",
+    "json",
+    "log"
+  ],
+  "executionProfiles": [
+    {
+      "id": "inspect-keys",
+      "name": "Inspecter la configuration",
+      "description": "Affiche les archives et commandes configurées sans lancer de collecte.",
+      "arguments": [
+        "/Keys",
+        "/out={OPENDFIR_OUTPUT_DIR}",
+        "/TempDir={OPENDFIR_OUTPUT_DIR}\\temp"
+      ],
+      "timeoutSeconds": 30,
+      "outputPatterns": [
+        "*.log",
+        "*_Outline.json",
+        "*_Outcome.json"
+      ]
+    },
+    {
+      "id": "system-info",
+      "name": "Collecter les informations système",
+      "description": "Exécute uniquement le profil OpenDFIRProbe et produit une archive contenant systeminfo.csv.",
+      "arguments": [
+        "/Key=OpenDFIRProbe",
+        "/out={OPENDFIR_OUTPUT_DIR}",
+        "/TempDir={OPENDFIR_OUTPUT_DIR}\\temp",
+        "/CreateNew"
+      ],
+      "timeoutSeconds": 120,
+      "outputPatterns": [
+        "*.7z",
+        "*.log",
+        "*_Outline.json",
+        "*_Outcome.json"
+      ]
+    }
+  ],
+  "sha256": {
+    "windows": "A04E2CBE450B08AB5C4BFAEF225969CFA5356DD8503111B386E098EA3D7F81EE"
+  }
+}

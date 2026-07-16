@@ -38,6 +38,18 @@ public sealed class ProviderItemViewModel
         Manifest.ExecutionMode ==
             ProviderExecutionMode.Interactive;
 
+    public bool CanRunCommandLine =>
+        IsReady &&
+        Manifest.ExecutionMode ==
+            ProviderExecutionMode.CommandLine &&
+        Manifest.ExecutionProfiles.Count > 0;
+
+    public bool CanRun =>
+        CanLaunchInteractively || CanRunCommandLine;
+
+    public bool HasExecutionProfiles =>
+        Manifest.ExecutionProfiles.Count > 0;
+
     public static string StateToText(ValidationState state) =>
         state switch
         {

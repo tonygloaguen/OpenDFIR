@@ -12,6 +12,10 @@ public sealed class ProviderHostResult
 
     public required string ExecutionDirectory { get; init; }
 
+    public string? ProfileId { get; init; }
+
+    public IReadOnlyList<string> Arguments { get; init; } = [];
+
     public required ProviderExecutionResult Execution { get; init; }
 
     public required TimeSpan Duration { get; init; }

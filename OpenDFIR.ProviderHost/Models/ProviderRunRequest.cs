@@ -13,6 +13,8 @@ public sealed class ProviderRunRequest
 
     public InvestigationContext? InvestigationContext { get; init; }
 
+    public string? ProfileId { get; init; }
+
     public IReadOnlyList<string> Arguments { get; init; } = [];
 
     public TimeSpan? Timeout { get; init; }

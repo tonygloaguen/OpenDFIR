@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.Input;
 using OpenDFIR.Contracts.Enums;
+using OpenDFIR.Contracts.Models;
 using OpenDFIR.Infrastructure.Services;
 using OpenDFIR.Investigation.Models;
 using OpenDFIR.ProviderHost.Models;
@@ -22,6 +23,7 @@ public sealed class MainWindowViewModel : ViewModelBase
     private string _portableRoot = string.Empty;
     private string _lastExecutionDirectory = string.Empty;
     private ProviderItemViewModel? _selectedProvider;
+    private ProviderExecutionProfile? _selectedExecutionProfile;
     private bool _isProviderRunning;
 
     public MainWindowViewModel()
@@ -95,10 +97,39 @@ public sealed class MainWindowViewModel : ViewModelBase
             }
 
             _selectedProvider = value;
+            _selectedExecutionProfile =
+                value?.Manifest.ExecutionProfiles.FirstOrDefault();
+
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedExecutionProfile));
+            OnPropertyChanged(nameof(RunButtonText));
+            RunProviderCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    public ProviderExecutionProfile? SelectedExecutionProfile
+    {
+        get => _selectedExecutionProfile;
+        set
+        {
+            if (ReferenceEquals(
+                    _selectedExecutionProfile,
+                    value))
+            {
+                return;
+            }
+
+            _selectedExecutionProfile = value;
             OnPropertyChanged();
             RunProviderCommand.NotifyCanExecuteChanged();
         }
     }
+
+    public string RunButtonText =>
+        SelectedProvider?.Manifest.ExecutionMode ==
+            ProviderExecutionMode.Interactive
+            ? "Lancer l'application"
+            : "Exécuter le profil";
 
     public bool IsProviderRunning
     {
@@ -116,17 +147,38 @@ public sealed class MainWindowViewModel : ViewModelBase
         }
     }
 
-    private bool CanRunSelectedProvider() =>
-        SelectedProvider?.CanLaunchInteractively == true &&
-        !IsProviderRunning;
+    private bool CanRunSelectedProvider()
+    {
+        if (IsProviderRunning ||
+            SelectedProvider?.CanRun != true)
+        {
+            return false;
+        }
+
+        return SelectedProvider.Manifest.ExecutionMode ==
+               ProviderExecutionMode.Interactive ||
+               SelectedExecutionProfile is not null;
+    }
 
     private async Task RunSelectedProviderAsync()
     {
         ProviderItemViewModel? selected =
             SelectedProvider;
 
-        if (selected is null ||
-            !selected.CanLaunchInteractively)
+        if (selected is null || !selected.CanRun)
+        {
+            return;
+        }
+
+        ProviderExecutionProfile? profile =
+            selected.Manifest.ExecutionMode ==
+                ProviderExecutionMode.CommandLine
+                ? SelectedExecutionProfile
+                : null;
+
+        if (selected.Manifest.ExecutionMode ==
+                ProviderExecutionMode.CommandLine &&
+            profile is null)
         {
             return;
         }
@@ -155,10 +207,15 @@ public sealed class MainWindowViewModel : ViewModelBase
             };
 
             context.Metadata["launchMode"] =
-                "interactive";
+                selected.Manifest.ExecutionMode.ToString();
 
             context.Metadata["providerId"] =
                 selected.Manifest.Id;
+
+            if (profile is not null)
+            {
+                context.Metadata["profileId"] = profile.Id;
+            }
 
             string executionsRoot = Path.Combine(
                 PortableRoot,
@@ -167,9 +224,10 @@ public sealed class MainWindowViewModel : ViewModelBase
             var host = new ProviderHostService(
                 new ProcessProviderRunner());
 
-            StatusMessage =
-                $"{selected.Name} est lancé. " +
-                "Fermez le provider pour finaliser le journal d'exécution.";
+            StatusMessage = profile is null
+                ? $"{selected.Name} est lancé. " +
+                  "Fermez le provider pour finaliser le journal d'exécution."
+                : $"Exécution de {selected.Name} — {profile.Name}...";
 
             ProviderHostResult result =
                 await host.RunAsync(
@@ -179,7 +237,7 @@ public sealed class MainWindowViewModel : ViewModelBase
                         PortableRoot = PortableRoot,
                         ExecutionsRoot = executionsRoot,
                         InvestigationContext = context,
-                        Arguments = []
+                        ProfileId = profile?.Id
                     });
 
             LastExecutionDirectory =
@@ -259,8 +317,11 @@ public sealed class MainWindowViewModel : ViewModelBase
                                      ProviderExecutionMode.Interactive
                             ? "Lancement interactif contrôlé. " +
                               "Aucune opération n'est démarrée automatiquement."
-                            : "Ce provider nécessite un profil de commande " +
-                              "avant de pouvoir être exécuté.",
+                            : provider.ExecutionProfiles.Count > 0
+                                ? "Sélectionnez un profil explicite. " +
+                                  "Les arguments sont déclarés dans le manifeste."
+                                : "Ce provider nécessite un profil de commande " +
+                                  "avant de pouvoir être exécuté.",
                         Availability = availability,
                         Integrity =
                             ProviderItemViewModel.StateToText(

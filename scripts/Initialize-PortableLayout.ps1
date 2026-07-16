@@ -46,26 +46,36 @@ $marker |
         -LiteralPath $markerPath `
         -Encoding utf8
 
-$providerSource = Join-Path `
-    $sourceRoot `
-    'providers\sherlock-disk-imager\provider.json'
+$providerSources = Get-ChildItem `
+    -LiteralPath (Join-Path $sourceRoot 'providers') `
+    -Directory
 
-$providerDestinationDirectory = Join-Path `
-    $resolvedPortableRoot `
-    'providers\sherlock-disk-imager'
+foreach ($providerSourceDirectory in $providerSources) {
+    $providerSource = Join-Path `
+        $providerSourceDirectory.FullName `
+        'provider.json'
 
-New-Item `
-    -ItemType Directory `
-    -Path $providerDestinationDirectory `
-    -Force |
-    Out-Null
+    if (-not (Test-Path -LiteralPath $providerSource -PathType Leaf)) {
+        continue
+    }
 
-Copy-Item `
-    -LiteralPath $providerSource `
-    -Destination (Join-Path `
-        $providerDestinationDirectory `
-        'provider.json') `
-    -Force
+    $providerDestinationDirectory = Join-Path `
+        (Join-Path $resolvedPortableRoot 'providers') `
+        $providerSourceDirectory.Name
+
+    New-Item `
+        -ItemType Directory `
+        -Path $providerDestinationDirectory `
+        -Force |
+        Out-Null
+
+    Copy-Item `
+        -LiteralPath $providerSource `
+        -Destination (Join-Path `
+            $providerDestinationDirectory `
+            'provider.json') `
+        -Force
+}
 
 $sherlockPath = Join-Path `
     $resolvedPortableRoot `
@@ -76,28 +86,62 @@ $expectedHash =
 
 Write-Host "Racine portable : $resolvedPortableRoot"
 Write-Host "Marqueur       : $markerPath"
-Write-Host "Provider       : $providerDestinationDirectory"
+Write-Host "Providers      : $(Join-Path $resolvedPortableRoot 'providers')"
 
 if (-not (Test-Path -LiteralPath $sherlockPath -PathType Leaf)) {
     Write-Warning "Sherlock est absent : $sherlockPath"
     Write-Warning 'OpenDFIR démarrera normalement, mais le provider sera indisponible.'
-    return
+}
+else {
+    $actualHash = (Get-FileHash `
+        -LiteralPath $sherlockPath `
+        -Algorithm SHA256).Hash
+
+    if ($actualHash -ne $expectedHash) {
+        throw "SHA-256 Sherlock non conforme. Attendu=$expectedHash; Réel=$actualHash"
+    }
+
+    $signature = Get-AuthenticodeSignature `
+        -LiteralPath $sherlockPath
+
+    if ($signature.Status -ne 'Valid') {
+        throw "Signature Sherlock non valide : $($signature.Status)"
+    }
+
+    Write-Host 'Sherlock : présence, SHA-256 et Authenticode validés.' `
+        -ForegroundColor Green
 }
 
-$actualHash = (Get-FileHash `
-    -LiteralPath $sherlockPath `
-    -Algorithm SHA256).Hash
+$orcPath = Join-Path `
+    $resolvedPortableRoot `
+    'Tools\DFIR-ORC\configured\DFIR-ORC-OpenDFIR.exe'
 
-if ($actualHash -ne $expectedHash) {
-    throw "SHA-256 Sherlock non conforme. Attendu=$expectedHash; Réel=$actualHash"
+$expectedOrcHash =
+    'A04E2CBE450B08AB5C4BFAEF225969CFA5356DD8503111B386E098EA3D7F81EE'
+
+if (-not (Test-Path -LiteralPath $orcPath -PathType Leaf)) {
+    Write-Warning "DFIR-ORC configuré est absent : $orcPath"
+    Write-Warning 'OpenDFIR démarrera normalement, mais le provider sera indisponible.'
 }
+else {
+    $actualOrcHash = (Get-FileHash `
+        -LiteralPath $orcPath `
+        -Algorithm SHA256).Hash
 
-$signature = Get-AuthenticodeSignature `
-    -LiteralPath $sherlockPath
+    if ($actualOrcHash -ne $expectedOrcHash) {
+        throw "SHA-256 DFIR-ORC non conforme. Attendu=$expectedOrcHash; Réel=$actualOrcHash"
+    }
 
-if ($signature.Status -ne 'Valid') {
-    throw "Signature Sherlock non valide : $($signature.Status)"
+    $orcSignature = Get-AuthenticodeSignature `
+        -LiteralPath $orcPath
+
+    if ($orcSignature.Status -eq 'NotSigned') {
+        Write-Warning 'DFIR-ORC : binaire non signé, SHA-256 conforme.'
+    }
+    elseif ($orcSignature.Status -ne 'Valid') {
+        throw "Signature DFIR-ORC non valide : $($orcSignature.Status)"
+    }
+
+    Write-Host 'DFIR-ORC : présence et SHA-256 validés.' `
+        -ForegroundColor Green
 }
-
-Write-Host 'Sherlock : présence, SHA-256 et Authenticode validés.' `
-    -ForegroundColor Green

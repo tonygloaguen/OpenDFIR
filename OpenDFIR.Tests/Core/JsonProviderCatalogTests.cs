@@ -77,5 +77,76 @@ public sealed class JsonProviderCatalogTests
                 recursive: true);
         }
     }
+
+    [Fact]
+    public async Task DiscoverAsync_LoadsExecutionProfiles()
+    {
+        string temporaryDirectory =
+            Path.Combine(
+                Path.GetTempPath(),
+                $"opendfir-profile-{Guid.NewGuid():N}");
+
+        string providerDirectory = Path.Combine(
+            temporaryDirectory,
+            "profile-provider");
+
+        Directory.CreateDirectory(providerDirectory);
+
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(
+                    providerDirectory,
+                    "provider.json"),
+                """
+                {
+                  "id": "profile-provider",
+                  "name": "Profile Provider",
+                  "version": "1.0.0",
+                  "category": "collection",
+                  "platforms": ["windows"],
+                  "executionMode": "commandLine",
+                  "entryPoints": {
+                    "windows": "provider.exe"
+                  },
+                  "executionProfiles": [
+                    {
+                      "id": "safe-probe",
+                      "name": "Safe probe",
+                      "description": "Controlled test profile",
+                      "arguments": [
+                        "/out={OPENDFIR_OUTPUT_DIR}"
+                      ],
+                      "timeoutSeconds": 30,
+                      "outputPatterns": ["*.json"]
+                    }
+                  ]
+                }
+                """);
+
+            var catalog = new JsonProviderCatalog();
+
+            var result = await catalog.DiscoverAsync(
+                temporaryDirectory);
+
+            Assert.Empty(result.Errors);
+
+            var provider = Assert.Single(result.Providers);
+            var profile = Assert.Single(
+                provider.ExecutionProfiles);
+
+            Assert.Equal("safe-probe", profile.Id);
+            Assert.Equal(30, profile.TimeoutSeconds);
+            Assert.Equal(
+                "/out={OPENDFIR_OUTPUT_DIR}",
+                Assert.Single(profile.Arguments));
+        }
+        finally
+        {
+            Directory.Delete(
+                temporaryDirectory,
+                recursive: true);
+        }
+    }
 }
 

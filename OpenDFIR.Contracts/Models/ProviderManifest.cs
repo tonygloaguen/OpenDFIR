@@ -25,6 +25,9 @@ public sealed class ProviderManifest
 
     public IReadOnlyList<string> OutputTypes { get; init; } = [];
 
+    public IReadOnlyList<ProviderExecutionProfile> ExecutionProfiles
+        { get; init; } = [];
+
     public Dictionary<string, string> Sha256 { get; init; } = [];
 }
 
