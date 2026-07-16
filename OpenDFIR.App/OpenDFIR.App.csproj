@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -28,5 +28,7 @@
     <ProjectReference Include="..\OpenDFIR.Core\OpenDFIR.Core.csproj" />
     <ProjectReference Include="..\OpenDFIR.Infrastructure\OpenDFIR.Infrastructure.csproj" />
     <ProjectReference Include="..\OpenDFIR.Contracts\OpenDFIR.Contracts.csproj" />
+    <ProjectReference Include="..\OpenDFIR.Investigation\OpenDFIR.Investigation.csproj" />
+    <ProjectReference Include="..\OpenDFIR.ProviderHost\OpenDFIR.ProviderHost.csproj" />
   </ItemGroup>
 </Project>

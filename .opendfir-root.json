@@ -1,5 +1,6 @@
 {
   "application": "OpenDFIR",
   "formatVersion": 1,
-  "portableRoot": true
+  "portableRoot": false,
+  "role": "sourceRepository"
 }

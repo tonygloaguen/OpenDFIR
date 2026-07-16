@@ -39,6 +39,7 @@ public sealed class JsonProviderCatalogTests
                   "category": "analysis",
                   "platforms": ["windows", "linux"],
                   "requiresAdministrator": false,
+                  "executionMode": "interactive",
                   "entryPoints": {
                     "windows": "tool.exe",
                     "linux": "tool"
@@ -64,6 +65,10 @@ public sealed class JsonProviderCatalogTests
             Assert.Equal(
                 ProviderCategory.Analysis,
                 provider.Category);
+
+            Assert.Equal(
+                ProviderExecutionMode.Interactive,
+                provider.ExecutionMode);
         }
         finally
         {

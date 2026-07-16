@@ -48,8 +48,8 @@
               ColumnSpacing="18">
 
             <Grid Grid.Column="0"
-				  RowDefinitions="3*,2*"
-				  RowSpacing="14">
+                  RowDefinitions="3*,2.3*"
+                  RowSpacing="14">
 
                 <Border Grid.Row="0"
                         Padding="16"
@@ -104,7 +104,7 @@
                         BorderBrush="#808080">
 
                     <Grid ColumnDefinitions="Auto,*"
-                          RowDefinitions="Auto,Auto,Auto,Auto"
+                          RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto"
                           ColumnSpacing="18"
                           RowSpacing="7">
 
@@ -135,20 +135,62 @@
 
                         <TextBlock Grid.Row="3"
                                    Grid.Column="0"
+                                   Text="Exécution"
+                                   FontWeight="SemiBold"/>
+                        <TextBlock Grid.Row="3"
+                                   Grid.Column="1"
+                                   Text="{Binding SelectedProvider.ExecutionMode}"/>
+
+                        <TextBlock Grid.Row="4"
+                                   Grid.Column="0"
                                    Text="Validation"
                                    FontWeight="SemiBold"
                                    VerticalAlignment="Top"/>
-                        <ScrollViewer Grid.Row="3"
-									  Grid.Column="1"
-									  MaxHeight="180"
-									  VerticalScrollBarVisibility="Auto"
-									  HorizontalScrollBarVisibility="Disabled">
+                        <ScrollViewer Grid.Row="4"
+                                      Grid.Column="1"
+                                      MaxHeight="110"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
 
-							<TextBlock Text="{Binding SelectedProvider.Details}"
-									   FontFamily="Consolas"
-									   FontSize="12"
-									   TextWrapping="Wrap"/>
-						</ScrollViewer>
+                            <TextBlock Text="{Binding SelectedProvider.Details}"
+                                       FontFamily="Consolas"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"/>
+                        </ScrollViewer>
+
+                        <StackPanel Grid.Row="5"
+                                    Grid.ColumnSpan="2"
+                                    Orientation="Horizontal"
+                                    Spacing="12"
+                                    Margin="0,8,0,0">
+
+                            <Button Content="Lancer l'application"
+                                    Command="{Binding RunProviderCommand}"
+                                    Padding="18,8"/>
+
+                            <ProgressBar Width="150"
+                                         IsIndeterminate="True"
+                                         IsVisible="{Binding IsProviderRunning}"/>
+
+                            <TextBlock Text="Exécution en cours…"
+                                       VerticalAlignment="Center"
+                                       IsVisible="{Binding IsProviderRunning}"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="6"
+                                    Grid.ColumnSpan="2"
+                                    Spacing="3">
+
+                            <TextBlock Text="{Binding LastExecutionDirectory}"
+                                       FontFamily="Consolas"
+                                       FontSize="11"
+                                       TextWrapping="Wrap"/>
+
+                            <TextBlock Text="{Binding SelectedProvider.LaunchHint}"
+                                       FontSize="11"
+                                       Opacity="0.65"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
                     </Grid>
                 </Border>
             </Grid>
@@ -174,7 +216,7 @@
         </Grid>
 
         <TextBlock Grid.Row="3"
-                   Text="OpenDFIR — Sprint 1"
+                   Text="OpenDFIR — Exécution contrôlée des providers"
                    Margin="0,18,0,0"
                    HorizontalAlignment="Right"
                    Opacity="0.6"/>

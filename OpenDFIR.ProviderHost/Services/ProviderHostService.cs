@@ -256,6 +256,7 @@ public sealed class ProviderHostService
             Platforms = source.Platforms,
             RequiresAdministrator =
                 source.RequiresAdministrator,
+            ExecutionMode = source.ExecutionMode,
             EntryPoints = new Dictionary<string, string>
             {
                 [platformKey] = executablePath

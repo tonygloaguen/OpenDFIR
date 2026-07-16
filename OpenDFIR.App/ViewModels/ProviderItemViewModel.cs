@@ -1,9 +1,12 @@
 using OpenDFIR.Contracts.Enums;
+using OpenDFIR.Contracts.Models;
 
 namespace OpenDFIR.App.ViewModels;
 
 public sealed class ProviderItemViewModel
 {
+    public required ProviderManifest Manifest { get; init; }
+
     public required string Name { get; init; }
 
     public required string Version { get; init; }
@@ -13,6 +16,10 @@ public sealed class ProviderItemViewModel
     public required string Platforms { get; init; }
 
     public required string Privileges { get; init; }
+
+    public required string ExecutionMode { get; init; }
+
+    public required string LaunchHint { get; init; }
 
     public required string Availability { get; init; }
 
@@ -25,6 +32,11 @@ public sealed class ProviderItemViewModel
     public required string Details { get; init; }
 
     public bool IsReady { get; init; }
+
+    public bool CanLaunchInteractively =>
+        IsReady &&
+        Manifest.ExecutionMode ==
+            ProviderExecutionMode.Interactive;
 
     public static string StateToText(ValidationState state) =>
         state switch

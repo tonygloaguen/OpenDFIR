@@ -3,24 +3,41 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.Input;
+using OpenDFIR.Contracts.Enums;
 using OpenDFIR.Infrastructure.Services;
+using OpenDFIR.Investigation.Models;
+using OpenDFIR.ProviderHost.Models;
+using OpenDFIR.ProviderHost.Services;
 
 namespace OpenDFIR.App.ViewModels;
 
 public sealed class MainWindowViewModel : ViewModelBase
 {
-    private string _statusMessage = "Initialisation d'OpenDFIR...";
+    private readonly PlatformService _platformService = new();
+
+    private string _statusMessage =
+        "Initialisation d'OpenDFIR...";
+
     private string _portableRoot = string.Empty;
+    private string _lastExecutionDirectory = string.Empty;
     private ProviderItemViewModel? _selectedProvider;
+    private bool _isProviderRunning;
 
     public MainWindowViewModel()
     {
+        RunProviderCommand = new AsyncRelayCommand(
+            RunSelectedProviderAsync,
+            CanRunSelectedProvider);
+
         _ = LoadProvidersAsync();
     }
 
     public ObservableCollection<ProviderItemViewModel> Providers { get; } = [];
 
     public ObservableCollection<string> DiscoveryErrors { get; } = [];
+
+    public IAsyncRelayCommand RunProviderCommand { get; }
 
     public string StatusMessage
     {
@@ -52,6 +69,21 @@ public sealed class MainWindowViewModel : ViewModelBase
         }
     }
 
+    public string LastExecutionDirectory
+    {
+        get => _lastExecutionDirectory;
+        private set
+        {
+            if (_lastExecutionDirectory == value)
+            {
+                return;
+            }
+
+            _lastExecutionDirectory = value;
+            OnPropertyChanged();
+        }
+    }
+
     public ProviderItemViewModel? SelectedProvider
     {
         get => _selectedProvider;
@@ -64,6 +96,111 @@ public sealed class MainWindowViewModel : ViewModelBase
 
             _selectedProvider = value;
             OnPropertyChanged();
+            RunProviderCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    public bool IsProviderRunning
+    {
+        get => _isProviderRunning;
+        private set
+        {
+            if (_isProviderRunning == value)
+            {
+                return;
+            }
+
+            _isProviderRunning = value;
+            OnPropertyChanged();
+            RunProviderCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    private bool CanRunSelectedProvider() =>
+        SelectedProvider?.CanLaunchInteractively == true &&
+        !IsProviderRunning;
+
+    private async Task RunSelectedProviderAsync()
+    {
+        ProviderItemViewModel? selected =
+            SelectedProvider;
+
+        if (selected is null ||
+            !selected.CanLaunchInteractively)
+        {
+            return;
+        }
+
+        if (selected.Manifest.RequiresAdministrator &&
+            !_platformService.IsAdministrator())
+        {
+            StatusMessage =
+                "Ce provider exige des privilèges administrateur. " +
+                "Relancez OpenDFIR en tant qu'administrateur.";
+
+            return;
+        }
+
+        IsProviderRunning = true;
+        LastExecutionDirectory = string.Empty;
+
+        try
+        {
+            var context = new InvestigationContext
+            {
+                Investigator = Environment.UserName,
+                EvidenceDirectory = Path.Combine(
+                    PortableRoot,
+                    "exports")
+            };
+
+            context.Metadata["launchMode"] =
+                "interactive";
+
+            context.Metadata["providerId"] =
+                selected.Manifest.Id;
+
+            string executionsRoot = Path.Combine(
+                PortableRoot,
+                "executions");
+
+            var host = new ProviderHostService(
+                new ProcessProviderRunner());
+
+            StatusMessage =
+                $"{selected.Name} est lancé. " +
+                "Fermez le provider pour finaliser le journal d'exécution.";
+
+            ProviderHostResult result =
+                await host.RunAsync(
+                    new ProviderRunRequest
+                    {
+                        Provider = selected.Manifest,
+                        PortableRoot = PortableRoot,
+                        ExecutionsRoot = executionsRoot,
+                        InvestigationContext = context,
+                        Arguments = []
+                    });
+
+            LastExecutionDirectory =
+                result.ExecutionDirectory;
+
+            StatusMessage = result.IsSuccess
+                ? $"{selected.Name} terminé avec succès."
+                : $"{selected.Name} terminé avec le code " +
+                  $"{result.Execution.ExitCode}.";
+        }
+        catch (Exception exception)
+        {
+            StatusMessage =
+                $"Échec du lancement de {selected.Name} : " +
+                exception.Message;
+
+            DiscoveryErrors.Add(exception.ToString());
+        }
+        finally
+        {
+            IsProviderRunning = false;
         }
     }
 
@@ -78,10 +215,11 @@ public sealed class MainWindowViewModel : ViewModelBase
                 Path.Combine(PortableRoot, "providers");
 
             var catalog = new JsonProviderCatalog();
-            var result = await catalog.DiscoverAsync(providersDirectory);
+            var result = await catalog.DiscoverAsync(
+                providersDirectory);
 
             var validator = new ProviderValidationService(
-                new PlatformService(),
+                _platformService,
                 new Sha256HashService(),
                 new WindowsSignatureService());
 
@@ -90,9 +228,10 @@ public sealed class MainWindowViewModel : ViewModelBase
 
             foreach (var provider in result.Providers)
             {
-                var validation = await validator.ValidateAsync(
-                    provider,
-                    PortableRoot);
+                var validation =
+                    await validator.ValidateAsync(
+                        provider,
+                        PortableRoot);
 
                 string availability = validation.IsReady
                     ? validation.HasWarning
@@ -103,19 +242,32 @@ public sealed class MainWindowViewModel : ViewModelBase
                 Providers.Add(
                     new ProviderItemViewModel
                     {
+                        Manifest = provider,
                         Name = provider.Name,
                         Version = provider.Version,
                         Category = provider.Category.ToString(),
-                        Platforms = string.Join(", ", provider.Platforms),
+                        Platforms = string.Join(
+                            ", ",
+                            provider.Platforms),
                         Privileges = provider.RequiresAdministrator
                             ? ProviderItemViewModel.StateToText(
                                 validation.PrivilegeState)
                             : "Non requis",
+                        ExecutionMode =
+                            provider.ExecutionMode.ToString(),
+                        LaunchHint = provider.ExecutionMode ==
+                                     ProviderExecutionMode.Interactive
+                            ? "Lancement interactif contrôlé. " +
+                              "Aucune opération n'est démarrée automatiquement."
+                            : "Ce provider nécessite un profil de commande " +
+                              "avant de pouvoir être exécuté.",
                         Availability = availability,
-                        Integrity = ProviderItemViewModel.StateToText(
-                            validation.HashState),
-                        Signature = ProviderItemViewModel.StateToText(
-                            validation.SignatureState),
+                        Integrity =
+                            ProviderItemViewModel.StateToText(
+                                validation.HashState),
+                        Signature =
+                            ProviderItemViewModel.StateToText(
+                                validation.SignatureState),
                         Executable = validation.ExecutablePath,
                         Details = string.Join(
                             Environment.NewLine,
@@ -129,9 +281,11 @@ public sealed class MainWindowViewModel : ViewModelBase
                 DiscoveryErrors.Add(error);
             }
 
-            SelectedProvider = Providers.FirstOrDefault();
+            SelectedProvider =
+                Providers.FirstOrDefault();
 
-            int readyCount = Providers.Count(provider => provider.IsReady);
+            int readyCount = Providers.Count(
+                provider => provider.IsReady);
 
             StatusMessage =
                 $"{Providers.Count} provider(s) détecté(s), " +

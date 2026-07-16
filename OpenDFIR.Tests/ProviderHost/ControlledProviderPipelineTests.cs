@@ -304,6 +304,7 @@ public sealed class ControlledProviderPipelineTests
             Category = "analysis",
             Platforms = new[] { platformKey },
             RequiresAdministrator = false,
+            ExecutionMode = "commandLine",
             EntryPoints = new Dictionary<string, string>
             {
                 [platformKey] = executableName

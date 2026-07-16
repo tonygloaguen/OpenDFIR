@@ -16,6 +16,9 @@ public sealed class ProviderManifest
 
     public bool RequiresAdministrator { get; init; }
 
+    public ProviderExecutionMode ExecutionMode { get; init; } =
+        ProviderExecutionMode.CommandLine;
+
     public Dictionary<string, string> EntryPoints { get; init; } = [];
 
     public IReadOnlyList<string> InputTypes { get; init; } = [];
