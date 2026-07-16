@@ -2,7 +2,9 @@ using System;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using OpenDFIR.Contracts.Enums;
 using OpenDFIR.Contracts.Models;
@@ -16,21 +18,44 @@ namespace OpenDFIR.App.ViewModels;
 public sealed class MainWindowViewModel : ViewModelBase
 {
     private readonly PlatformService _platformService = new();
+    private readonly DispatcherTimer _executionTimer;
 
     private string _statusMessage =
         "Initialisation d'OpenDFIR...";
 
     private string _portableRoot = string.Empty;
+    private string _dataRoot = string.Empty;
     private string _lastExecutionDirectory = string.Empty;
     private ProviderItemViewModel? _selectedProvider;
     private ProviderExecutionProfile? _selectedExecutionProfile;
     private bool _isProviderRunning;
+    private bool _isCancellationRequested;
+    private string _executionElapsed = "00:00:00";
+    private DateTimeOffset _executionStartedAt;
+    private CancellationTokenSource? _providerCancellationSource;
 
     public MainWindowViewModel()
     {
         RunProviderCommand = new AsyncRelayCommand(
             RunSelectedProviderAsync,
             CanRunSelectedProvider);
+
+        CancelProviderCommand = new RelayCommand(
+            CancelProvider,
+            CanCancelProvider);
+
+        _executionTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
+
+        _executionTimer.Tick += (_, _) =>
+        {
+            TimeSpan elapsed =
+                DateTimeOffset.Now - _executionStartedAt;
+
+            ExecutionElapsed = elapsed.ToString(@"hh\:mm\:ss");
+        };
 
         _ = LoadProvidersAsync();
     }
@@ -40,6 +65,8 @@ public sealed class MainWindowViewModel : ViewModelBase
     public ObservableCollection<string> DiscoveryErrors { get; } = [];
 
     public IAsyncRelayCommand RunProviderCommand { get; }
+
+    public IRelayCommand CancelProviderCommand { get; }
 
     public string StatusMessage
     {
@@ -68,6 +95,57 @@ public sealed class MainWindowViewModel : ViewModelBase
 
             _portableRoot = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(CanSelectDataRoot));
+        }
+    }
+
+    public string DataRoot
+    {
+        get => _dataRoot;
+        private set
+        {
+            if (_dataRoot == value)
+            {
+                return;
+            }
+
+            _dataRoot = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(DataRootFreeSpace));
+        }
+    }
+
+    public string DataRootFreeSpace
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(DataRoot))
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                string? pathRoot = Path.GetPathRoot(DataRoot);
+
+                if (string.IsNullOrWhiteSpace(pathRoot))
+                {
+                    return string.Empty;
+                }
+
+                var drive = new DriveInfo(pathRoot);
+                double freeGigabytes =
+                    drive.AvailableFreeSpace /
+                    1024d /
+                    1024d /
+                    1024d;
+
+                return $"{freeGigabytes:N2} Go libres";
+            }
+            catch (Exception)
+            {
+                return string.Empty;
+            }
         }
     }
 
@@ -143,8 +221,118 @@ public sealed class MainWindowViewModel : ViewModelBase
 
             _isProviderRunning = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(CanSelectDataRoot));
+            OnPropertyChanged(nameof(CanChangeExecutionSelection));
             RunProviderCommand.NotifyCanExecuteChanged();
+            CancelProviderCommand.NotifyCanExecuteChanged();
         }
+    }
+
+    public bool IsCancellationRequested
+    {
+        get => _isCancellationRequested;
+        private set
+        {
+            if (_isCancellationRequested == value)
+            {
+                return;
+            }
+
+            _isCancellationRequested = value;
+            OnPropertyChanged();
+            CancelProviderCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    public string ExecutionElapsed
+    {
+        get => _executionElapsed;
+        private set
+        {
+            if (_executionElapsed == value)
+            {
+                return;
+            }
+
+            _executionElapsed = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool CanSelectDataRoot =>
+        !IsProviderRunning &&
+        !string.IsNullOrWhiteSpace(PortableRoot);
+
+    public bool CanChangeExecutionSelection =>
+        !IsProviderRunning;
+
+    public void ReportCloseBlocked()
+    {
+        StatusMessage =
+            "Fermeture bloquée pendant l'exécution. Attendez la fin " +
+            "ou utilisez « Annuler proprement ».";
+    }
+
+    private bool CanCancelProvider()
+    {
+        return IsProviderRunning &&
+               !IsCancellationRequested;
+    }
+
+    private void CancelProvider()
+    {
+        if (!CanCancelProvider())
+        {
+            return;
+        }
+
+        IsCancellationRequested = true;
+        StatusMessage =
+            "Annulation demandée : arrêt du provider et " +
+            "finalisation des journaux…";
+
+        _providerCancellationSource?.Cancel();
+    }
+
+    public bool TrySetDataRoot(string? configuredRoot)
+    {
+        if (!CanSelectDataRoot)
+        {
+            StatusMessage =
+                "La destination ne peut pas être modifiée " +
+                "pendant une exécution.";
+
+            return false;
+        }
+
+        try
+        {
+            var resolver = new DataRootResolver();
+            string resolvedRoot = resolver.Resolve(
+                PortableRoot,
+                configuredRoot);
+
+            EnsureDataDirectories(resolvedRoot);
+
+            DataRoot = resolvedRoot;
+            StatusMessage =
+                $"Destination des données : {DataRoot}";
+
+            return true;
+        }
+        catch (Exception exception)
+        {
+            ReportDataRootSelectionError(exception.Message);
+            return false;
+        }
+    }
+
+    public void ReportDataRootSelectionError(string message)
+    {
+        StatusMessage =
+            $"Destination des données invalide : {message}";
+
+        DiscoveryErrors.Add(StatusMessage);
     }
 
     private bool CanRunSelectedProvider()
@@ -194,7 +382,14 @@ public sealed class MainWindowViewModel : ViewModelBase
         }
 
         IsProviderRunning = true;
+        IsCancellationRequested = false;
         LastExecutionDirectory = string.Empty;
+        ExecutionElapsed = "00:00:00";
+        _executionStartedAt = DateTimeOffset.Now;
+        _executionTimer.Start();
+
+        _providerCancellationSource =
+            new CancellationTokenSource();
 
         try
         {
@@ -202,7 +397,7 @@ public sealed class MainWindowViewModel : ViewModelBase
             {
                 Investigator = Environment.UserName,
                 EvidenceDirectory = Path.Combine(
-                    PortableRoot,
+                    DataRoot,
                     "exports")
             };
 
@@ -218,7 +413,7 @@ public sealed class MainWindowViewModel : ViewModelBase
             }
 
             string executionsRoot = Path.Combine(
-                PortableRoot,
+                DataRoot,
                 "executions");
 
             var host = new ProviderHostService(
@@ -238,7 +433,8 @@ public sealed class MainWindowViewModel : ViewModelBase
                         ExecutionsRoot = executionsRoot,
                         InvestigationContext = context,
                         ProfileId = profile?.Id
-                    });
+                    },
+                    _providerCancellationSource.Token);
 
             LastExecutionDirectory =
                 result.ExecutionDirectory;
@@ -250,15 +446,28 @@ public sealed class MainWindowViewModel : ViewModelBase
         }
         catch (Exception exception)
         {
-            StatusMessage =
-                $"Échec du lancement de {selected.Name} : " +
-                exception.Message;
+            if (IsCancellationRequested)
+            {
+                StatusMessage =
+                    $"{selected.Name} annulé. Les journaux et " +
+                    "l'état d'exécution ont été conservés.";
+            }
+            else
+            {
+                StatusMessage =
+                    $"Échec du lancement de {selected.Name} : " +
+                    exception.Message;
 
-            DiscoveryErrors.Add(exception.ToString());
+                DiscoveryErrors.Add(exception.ToString());
+            }
         }
         finally
         {
+            _executionTimer.Stop();
+            _providerCancellationSource?.Dispose();
+            _providerCancellationSource = null;
             IsProviderRunning = false;
+            IsCancellationRequested = false;
         }
     }
 
@@ -268,6 +477,31 @@ public sealed class MainWindowViewModel : ViewModelBase
         {
             var rootLocator = new PortableRootLocator();
             PortableRoot = rootLocator.FindRoot();
+
+            var dataRootResolver = new DataRootResolver();
+            string? dataRootWarning = null;
+
+            try
+            {
+                DataRoot = dataRootResolver.Resolve(
+                    PortableRoot);
+
+                EnsureDataDirectories(DataRoot);
+            }
+            catch (Exception exception)
+            {
+                DataRoot = dataRootResolver.Resolve(
+                    PortableRoot,
+                    configuredRoot: null);
+
+                EnsureDataDirectories(DataRoot);
+
+                dataRootWarning =
+                    $"La destination configurée par " +
+                    $"{DataRootResolver.EnvironmentVariableName} " +
+                    $"est indisponible ({exception.Message}). " +
+                    $"Repli sur {DataRoot}.";
+            }
 
             string providersDirectory =
                 Path.Combine(PortableRoot, "providers");
@@ -283,6 +517,11 @@ public sealed class MainWindowViewModel : ViewModelBase
 
             Providers.Clear();
             DiscoveryErrors.Clear();
+
+            if (dataRootWarning is not null)
+            {
+                DiscoveryErrors.Add(dataRootWarning);
+            }
 
             foreach (var provider in result.Providers)
             {
@@ -351,7 +590,11 @@ public sealed class MainWindowViewModel : ViewModelBase
             StatusMessage =
                 $"{Providers.Count} provider(s) détecté(s), " +
                 $"{readyCount} prêt(s), " +
-                $"{DiscoveryErrors.Count} erreur(s) de découverte.";
+                $"{DiscoveryErrors.Count} avertissement(s) ou " +
+                $"erreur(s)." +
+                (dataRootWarning is null
+                    ? string.Empty
+                    : $" Destination de repli : {DataRoot}");
         }
         catch (Exception exception)
         {
@@ -360,5 +603,15 @@ public sealed class MainWindowViewModel : ViewModelBase
 
             DiscoveryErrors.Add(exception.ToString());
         }
+    }
+
+    private static void EnsureDataDirectories(
+        string dataRoot)
+    {
+        Directory.CreateDirectory(
+            Path.Combine(dataRoot, "executions"));
+
+        Directory.CreateDirectory(
+            Path.Combine(dataRoot, "exports"));
     }
 }

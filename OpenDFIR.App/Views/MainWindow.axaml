@@ -27,10 +27,52 @@
                        FontSize="15"
                        Opacity="0.7"/>
 
-            <TextBlock Text="{Binding PortableRoot}"
-                       FontFamily="Consolas"
-                       FontSize="12"
-                       Opacity="0.6"/>
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto"
+                  RowDefinitions="Auto,Auto"
+                  ColumnSpacing="8"
+                  RowSpacing="4">
+
+                <TextBlock Grid.Row="0"
+                           Grid.Column="0"
+                           Text="Outils :"
+                           FontWeight="SemiBold"
+                           Opacity="0.7"/>
+
+                <TextBlock Grid.Row="0"
+                           Grid.Column="1"
+                           Grid.ColumnSpan="3"
+                           Text="{Binding PortableRoot}"
+                           FontFamily="Consolas"
+                           FontSize="12"
+                           Opacity="0.7"/>
+
+                <TextBlock Grid.Row="1"
+                           Grid.Column="0"
+                           Text="Données :"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"/>
+
+                <TextBlock Grid.Row="1"
+                           Grid.Column="1"
+                           Text="{Binding DataRoot}"
+                           FontFamily="Consolas"
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+
+                <TextBlock Grid.Row="1"
+                           Grid.Column="2"
+                           Text="{Binding DataRootFreeSpace}"
+                           VerticalAlignment="Center"
+                           Opacity="0.7"/>
+
+                <Button Grid.Row="1"
+                        Grid.Column="3"
+                        Content="Choisir…"
+                        IsEnabled="{Binding CanSelectDataRoot}"
+                        Click="SelectDataRoot_OnClick"
+                        Padding="12,5"/>
+            </Grid>
         </StackPanel>
 
         <Border Grid.Row="1"
@@ -71,6 +113,7 @@
                                   SelectedItem="{Binding SelectedProvider}"
                                   AutoGenerateColumns="False"
                                   IsReadOnly="True"
+                                  IsEnabled="{Binding CanChangeExecutionSelection}"
                                   SelectionMode="Single"
                                   GridLinesVisibility="Horizontal">
 
@@ -152,6 +195,7 @@
                                   Grid.Column="1"
                                   ItemsSource="{Binding SelectedProvider.Manifest.ExecutionProfiles}"
                                   SelectedItem="{Binding SelectedExecutionProfile}"
+                                  IsEnabled="{Binding CanChangeExecutionSelection}"
                                   IsVisible="{Binding SelectedProvider.HasExecutionProfiles}">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="contracts:ProviderExecutionProfile">
@@ -201,6 +245,16 @@
                             <TextBlock Text="Exécution en cours…"
                                        VerticalAlignment="Center"
                                        IsVisible="{Binding IsProviderRunning}"/>
+
+                            <TextBlock Text="{Binding ExecutionElapsed}"
+                                       FontFamily="Consolas"
+                                       VerticalAlignment="Center"
+                                       IsVisible="{Binding IsProviderRunning}"/>
+
+                            <Button Content="Annuler proprement"
+                                    Command="{Binding CancelProviderCommand}"
+                                    IsVisible="{Binding IsProviderRunning}"
+                                    Padding="12,6"/>
                         </StackPanel>
 
                         <StackPanel Grid.Row="7"

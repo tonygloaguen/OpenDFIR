@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wolf childdebug="no"
+      command_timeout="15"
+      archive_timeout="10">
+
+  <log>
+    <console level="critical"
+             backtrace="off">
+    </console>
+
+    <file level="info"
+          backtrace="error">
+      <output disposition="truncate">OpenDFIR_DFIR-ORC_{TimeStamp}.log</output>
+    </file>
+  </log>
+
+  <outline disposition="truncate">
+    OpenDFIR_DFIR-ORC_{TimeStamp}_Outline.json
+  </outline>
+
+  <outcome disposition="truncate">
+    OpenDFIR_DFIR-ORC_{TimeStamp}_Outcome.json
+  </outcome>
+
+  <archive
+      name="OpenDFIR_{SystemType}_{FullComputerName}_{TimeStamp}_Probe.7z"
+      keyword="OpenDFIRProbe"
+      concurrency="1"
+      repeat="CreateNew"
+      compression="fast"
+      archive_timeout="5"
+      optional="yes">
+
+    <restrictions ElapsedTimeLimit="60" />
+
+    <command keyword="SystemInfo">
+      <execute
+          name="systeminfo.exe"
+          run="%windir%\System32\systeminfo.exe" />
+
+      <argument>/FO CSV</argument>
+
+      <output
+          name="systeminfo.csv"
+          source="StdOutErr" />
+    </command>
+
+  </archive>
+
+  <archive
+      name="OpenDFIR_{SystemType}_{FullComputerName}_{TimeStamp}_EventLogs.7z"
+      keyword="OpenDFIREventLogs"
+      concurrency="1"
+      repeat="CreateNew"
+      compression="fast"
+      archive_timeout="10"
+      optional="yes">
+
+    <restrictions ElapsedTimeLimit="300" />
+
+    <command keyword="CollectCoreEventLogs">
+      <execute
+          name="Orc.exe"
+          run="self:#GetThis" />
+
+      <argument>/config=res:#OpenDFIR_EVTX_config.xml</argument>
+
+      <output
+          name="EventLogs.7z"
+          source="File"
+          argument="/out={FileName}" />
+
+      <output
+          name="EventLogs.log"
+          source="StdOutErr" />
+    </command>
+
+  </archive>
+</wolf>

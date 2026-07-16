@@ -114,10 +114,10 @@ else {
 
 $orcPath = Join-Path `
     $resolvedPortableRoot `
-    'Tools\DFIR-ORC\configured\DFIR-ORC-OpenDFIR.exe'
+    'Tools\DFIR-ORC\configured\DFIR-ORC-OpenDFIR-v2.exe'
 
 $expectedOrcHash =
-    'A04E2CBE450B08AB5C4BFAEF225969CFA5356DD8503111B386E098EA3D7F81EE'
+    '55FDEFBFF39D5B1A7A03260648BC36AACDA58D71FA7433DFCE24843BAA359C9A'
 
 if (-not (Test-Path -LiteralPath $orcPath -PathType Leaf)) {
     Write-Warning "DFIR-ORC configuré est absent : $orcPath"

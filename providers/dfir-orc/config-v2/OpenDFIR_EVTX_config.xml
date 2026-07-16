@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<getthis reportall="" hash="SHA256">
+  <location>%SystemDrive%\</location>
+
+  <samples
+      MaxPerSampleBytes="1GB"
+      MaxTotalBytes="4GB"
+      MaxSampleCount="6">
+
+    <sample name="core-event-logs">
+      <ntfs_find path="\Windows\System32\winevt\Logs\Security.evtx" />
+      <ntfs_find path="\Windows\System32\winevt\Logs\System.evtx" />
+      <ntfs_find path="\Windows\System32\winevt\Logs\Application.evtx" />
+      <ntfs_find path="\Windows\System32\winevt\Logs\Windows PowerShell.evtx" />
+      <ntfs_find path="\Windows\System32\winevt\Logs\Microsoft-Windows-PowerShell%4Operational.evtx" />
+      <ntfs_find path="\Windows\System32\winevt\Logs\Microsoft-Windows-Sysmon%4Operational.evtx" />
+    </sample>
+
+  </samples>
+</getthis>

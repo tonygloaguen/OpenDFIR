@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using OpenDFIR.Contracts.Models;
 using OpenDFIR.Core.Interfaces;
 
@@ -80,11 +81,13 @@ public sealed class ProcessProviderRunner : IProviderRunner
                 $"Impossible de démarrer {provider.Id}.");
         }
 
-        Task<string> stdoutTask =
-            process.StandardOutput.ReadToEndAsync(cancellationToken);
+        Task<string> stdoutTask = CaptureOutputAsync(
+            process.StandardOutput,
+            Path.Combine(workingDirectory, "stdout.log"));
 
-        Task<string> stderrTask =
-            process.StandardError.ReadToEndAsync(cancellationToken);
+        Task<string> stderrTask = CaptureOutputAsync(
+            process.StandardError,
+            Path.Combine(workingDirectory, "stderr.log"));
 
         try
         {
@@ -93,6 +96,10 @@ public sealed class ProcessProviderRunner : IProviderRunner
         catch (OperationCanceledException)
         {
             TryKillProcessTree(process);
+            await AwaitCaptureAfterCancellationAsync(
+                stdoutTask,
+                stderrTask);
+
             throw;
         }
 
@@ -108,6 +115,61 @@ public sealed class ProcessProviderRunner : IProviderRunner
             StandardOutput = stdout,
             StandardError = stderr
         };
+    }
+
+    private static async Task<string> CaptureOutputAsync(
+        StreamReader reader,
+        string logPath)
+    {
+        await using FileStream stream = new(
+            logPath,
+            FileMode.Create,
+            FileAccess.Write,
+            FileShare.Read,
+            64 * 1024,
+            useAsync: true);
+
+        await using var writer = new StreamWriter(
+            stream,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false))
+        {
+            AutoFlush = true
+        };
+
+        var output = new StringBuilder();
+        char[] buffer = new char[4096];
+
+        while (true)
+        {
+            int count = await reader.ReadAsync(
+                buffer.AsMemory(0, buffer.Length));
+
+            if (count == 0)
+            {
+                break;
+            }
+
+            output.Append(buffer, 0, count);
+
+            await writer.WriteAsync(
+                buffer.AsMemory(0, count));
+        }
+
+        return output.ToString();
+    }
+
+    private static async Task AwaitCaptureAfterCancellationAsync(
+        Task<string> stdoutTask,
+        Task<string> stderrTask)
+    {
+        try
+        {
+            await Task.WhenAll(stdoutTask, stderrTask);
+        }
+        catch
+        {
+            // L'annulation du provider reste l'erreur principale.
+        }
     }
 
     private static string GetPlatformKey()

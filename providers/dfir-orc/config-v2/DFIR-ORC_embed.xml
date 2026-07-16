@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<toolembed>
+  <file
+      name="WOLFLAUNCHER_CONFIG"
+      path=".\DFIR-ORC_config.xml" />
+
+  <file
+      name="OpenDFIR_EVTX_config.xml"
+      path=".\OpenDFIR_EVTX_config.xml" />
+</toolembed>

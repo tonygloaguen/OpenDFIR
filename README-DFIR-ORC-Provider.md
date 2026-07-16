@@ -4,26 +4,28 @@ Cette évolution ajoute des profils de commande déclaratifs au manifeste des
 providers. L'application ne construit pas une ligne de commande libre : elle
 transmet uniquement l'identifiant du profil choisi au Provider Host.
 
-Le provider `dfir-orc` contient deux profils :
+Le provider `dfir-orc` contient trois profils :
 
 - `inspect-keys` : appelle `/Keys` sans collecte ;
 - `system-info` : sélectionne explicitement `OpenDFIRProbe` et produit une
-  archive contenant `systeminfo.csv`.
+  archive contenant `systeminfo.csv` ;
+- `collect-core-evtx` : sélectionne explicitement `OpenDFIREventLogs` et
+  collecte au maximum six journaux Windows configurés.
 
 Le binaire attendu est local et ne doit pas être ajouté au dépôt :
 
 ```text
-E:\Forensic\Tools\DFIR-ORC\configured\DFIR-ORC-OpenDFIR.exe
+E:\Forensic\Tools\DFIR-ORC\configured\DFIR-ORC-OpenDFIR-v2.exe
 ```
 
 SHA-256 attendu :
 
 ```text
-A04E2CBE450B08AB5C4BFAEF225969CFA5356DD8503111B386E098EA3D7F81EE
+55FDEFBFF39D5B1A7A03260648BC36AACDA58D71FA7433DFCE24843BAA359C9A
 ```
 
-Les deux fichiers XML ayant servi à produire ce binaire sont versionnés dans
-`providers/dfir-orc/config`. Ils ne contiennent ni secret, ni outil tiers, ni
+Les trois fichiers XML ayant servi à produire ce binaire sont versionnés dans
+`providers/dfir-orc/config-v2`. Ils ne contiennent ni secret, ni outil tiers, ni
 configuration de téléversement réseau.
 
 ## Installation du manifeste portable
@@ -54,8 +56,9 @@ if ($LASTEXITCODE -eq 0) {
 ```
 
 Dans l'application, sélectionner `DFIR-ORC OpenDFIR`, puis commencer par le
-profil `Inspecter la configuration`. Le profil `Collecter les informations
-système` doit toujours être sélectionné explicitement.
+profil `Inspecter la configuration`. Les profils de collecte doivent toujours
+être sélectionnés explicitement. Les journaux EVTX peuvent contenir des données
+personnelles ou sensibles et doivent être traités comme des éléments de preuve.
 
 Chaque exécution produit notamment :
 

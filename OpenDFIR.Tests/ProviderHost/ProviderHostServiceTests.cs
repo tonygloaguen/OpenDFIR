@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OpenDFIR.Contracts.Enums;
 using OpenDFIR.Contracts.Models;
 using OpenDFIR.Core.Interfaces;
@@ -47,6 +48,10 @@ public sealed class ProviderHostServiceTests
             Assert.Equal(
                 "test-provider",
                 result.ProviderId);
+
+            Assert.Equal(
+                "running",
+                runner.ObservedStatusBeforeExecution);
 
             Assert.Equal(
                 0,
@@ -104,6 +109,19 @@ public sealed class ProviderHostServiceTests
                     Path.Combine(
                         result.ExecutionDirectory,
                         "artifacts.json")));
+
+            using JsonDocument executionRecord =
+                JsonDocument.Parse(
+                    await File.ReadAllTextAsync(
+                        Path.Combine(
+                            result.ExecutionDirectory,
+                            "execution.json")));
+
+            Assert.Equal(
+                "completed",
+                executionRecord.RootElement
+                    .GetProperty("status")
+                    .GetString());
 
             Artifact artifact = Assert.Single(
                 result.Execution.Artifacts);
@@ -199,6 +217,131 @@ public sealed class ProviderHostServiceTests
         }
     }
 
+    [Fact]
+    public async Task RunAsync_PersistsFailedState_WhenRunnerFails()
+    {
+        string temporaryDirectory =
+            CreateTemporaryDirectory();
+
+        try
+        {
+            string executablePath =
+                CreateFakeExecutable(temporaryDirectory);
+
+            var host = new ProviderHostService(
+                new ThrowingProviderRunner());
+
+            await Assert.ThrowsAsync<ProviderHostException>(
+                () => host.RunAsync(
+                    new ProviderRunRequest
+                    {
+                        Provider = CreateProvider(executablePath),
+                        PortableRoot = temporaryDirectory,
+                        ExecutionsRoot = temporaryDirectory,
+                        ProfileId = "test-profile"
+                    }));
+
+            string providerExecutionRoot = Path.Combine(
+                temporaryDirectory,
+                "test-provider");
+
+            string executionDirectory = Assert.Single(
+                Directory.GetDirectories(providerExecutionRoot));
+
+            Assert.True(File.Exists(
+                Path.Combine(executionDirectory, "stdout.log")));
+
+            Assert.True(File.Exists(
+                Path.Combine(executionDirectory, "stderr.log")));
+
+            using JsonDocument executionRecord =
+                JsonDocument.Parse(
+                    await File.ReadAllTextAsync(
+                        Path.Combine(
+                            executionDirectory,
+                            "execution.json")));
+
+            Assert.Equal(
+                "failed",
+                executionRecord.RootElement
+                    .GetProperty("status")
+                    .GetString());
+
+            Assert.False(
+                executionRecord.RootElement
+                    .GetProperty("isSuccess")
+                    .GetBoolean());
+        }
+        finally
+        {
+            Directory.Delete(
+                temporaryDirectory,
+                recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_PersistsCancelledState_WhenCancelled()
+    {
+        string temporaryDirectory =
+            CreateTemporaryDirectory();
+
+        try
+        {
+            string executablePath =
+                CreateFakeExecutable(temporaryDirectory);
+
+            var runner = new CancellableProviderRunner();
+            var host = new ProviderHostService(runner);
+
+            using var cancellationSource =
+                new CancellationTokenSource();
+
+            Task<ProviderHostResult> runTask = host.RunAsync(
+                new ProviderRunRequest
+                {
+                    Provider = CreateProvider(executablePath),
+                    PortableRoot = temporaryDirectory,
+                    ExecutionsRoot = temporaryDirectory,
+                    ProfileId = "test-profile"
+                },
+                cancellationSource.Token);
+
+            await runner.Started.Task.WaitAsync(
+                TimeSpan.FromSeconds(5));
+
+            cancellationSource.Cancel();
+
+            await Assert.ThrowsAsync<ProviderHostException>(
+                () => runTask);
+
+            string executionDirectory = Assert.Single(
+                Directory.GetDirectories(
+                    Path.Combine(
+                        temporaryDirectory,
+                        "test-provider")));
+
+            using JsonDocument executionRecord =
+                JsonDocument.Parse(
+                    await File.ReadAllTextAsync(
+                        Path.Combine(
+                            executionDirectory,
+                            "execution.json")));
+
+            Assert.Equal(
+                "cancelled",
+                executionRecord.RootElement
+                    .GetProperty("status")
+                    .GetString());
+        }
+        finally
+        {
+            Directory.Delete(
+                temporaryDirectory,
+                recursive: true);
+        }
+    }
+
     private static ProviderManifest CreateProvider(
         string executablePath)
     {
@@ -276,6 +419,9 @@ public sealed class ProviderHostServiceTests
     private sealed class FakeProviderRunner :
         IProviderRunner
     {
+        public string? ObservedStatusBeforeExecution
+        { get; private set; }
+
         public IReadOnlyList<string>
             ReceivedArguments
         { get; private set; } =
@@ -294,6 +440,18 @@ public sealed class ProviderHostServiceTests
                 environmentVariables = null,
             CancellationToken cancellationToken = default)
         {
+            using JsonDocument executionRecord =
+                JsonDocument.Parse(
+                    File.ReadAllText(
+                        Path.Combine(
+                            workingDirectory,
+                            "execution.json")));
+
+            ObservedStatusBeforeExecution =
+                executionRecord.RootElement
+                    .GetProperty("status")
+                    .GetString();
+
             File.WriteAllText(
                 Path.Combine(
                     workingDirectory,
@@ -322,6 +480,47 @@ public sealed class ProviderHostServiceTests
                     StandardOutput = "OK",
                     StandardError = string.Empty
                 });
+        }
+    }
+
+    private sealed class ThrowingProviderRunner :
+        IProviderRunner
+    {
+        public Task<ProviderExecutionResult> RunAsync(
+            ProviderManifest provider,
+            IReadOnlyList<string> arguments,
+            string workingDirectory,
+            IReadOnlyDictionary<string, string>?
+                environmentVariables = null,
+            CancellationToken cancellationToken = default)
+        {
+            throw new InvalidOperationException(
+                "Controlled runner failure.");
+        }
+    }
+
+    private sealed class CancellableProviderRunner :
+        IProviderRunner
+    {
+        public TaskCompletionSource Started { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<ProviderExecutionResult> RunAsync(
+            ProviderManifest provider,
+            IReadOnlyList<string> arguments,
+            string workingDirectory,
+            IReadOnlyDictionary<string, string>?
+                environmentVariables = null,
+            CancellationToken cancellationToken = default)
+        {
+            Started.TrySetResult();
+
+            await Task.Delay(
+                Timeout.InfiniteTimeSpan,
+                cancellationToken);
+
+            throw new InvalidOperationException(
+                "Unreachable controlled cancellation path.");
         }
     }
 }

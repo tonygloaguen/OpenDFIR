@@ -116,6 +116,18 @@ public sealed class ProviderHostService
                 : TimeSpan.FromSeconds(
                     profile.TimeoutSeconds));
 
+        DateTimeOffset hostStartedAt = DateTimeOffset.Now;
+
+        await PersistStartedAsync(
+            executionId,
+            request.Provider.Id,
+            executablePath,
+            executionDirectory,
+            request.ProfileId,
+            expandedArguments,
+            hostStartedAt,
+            cancellationToken);
+
         using CancellationTokenSource timeoutSource =
             CreateTimeoutSource(
                 effectiveTimeout,
@@ -166,7 +178,7 @@ public sealed class ProviderHostService
 
             await PersistResultAsync(
                 result,
-                cancellationToken);
+                CancellationToken.None);
 
             return result;
         }
@@ -175,20 +187,162 @@ public sealed class ProviderHostService
                 effectiveTimeout.HasValue &&
                 !cancellationToken.IsCancellationRequested)
         {
+            stopwatch.Stop();
+
+            await TryPersistFailureAsync(
+                executionId,
+                request.Provider.Id,
+                executablePath,
+                executionDirectory,
+                request.ProfileId,
+                expandedArguments,
+                hostStartedAt,
+                stopwatch.Elapsed,
+                "timedOut",
+                exception);
+
             throw new ProviderHostException(
                 $"Le provider {request.Provider.Id} a dépassé " +
                 $"le délai de {effectiveTimeout.Value}.",
                 exception);
         }
-        catch (ProviderHostException)
+        catch (OperationCanceledException exception)
         {
+            stopwatch.Stop();
+
+            await TryPersistFailureAsync(
+                executionId,
+                request.Provider.Id,
+                executablePath,
+                executionDirectory,
+                request.ProfileId,
+                expandedArguments,
+                hostStartedAt,
+                stopwatch.Elapsed,
+                "cancelled",
+                exception);
+
+            throw new ProviderHostException(
+                $"Le provider {request.Provider.Id} a été annulé.",
+                exception);
+        }
+        catch (ProviderHostException exception)
+        {
+            stopwatch.Stop();
+
+            await TryPersistFailureAsync(
+                executionId,
+                request.Provider.Id,
+                executablePath,
+                executionDirectory,
+                request.ProfileId,
+                expandedArguments,
+                hostStartedAt,
+                stopwatch.Elapsed,
+                "failed",
+                exception);
+
             throw;
         }
         catch (Exception exception)
         {
+            stopwatch.Stop();
+
+            await TryPersistFailureAsync(
+                executionId,
+                request.Provider.Id,
+                executablePath,
+                executionDirectory,
+                request.ProfileId,
+                expandedArguments,
+                hostStartedAt,
+                stopwatch.Elapsed,
+                "failed",
+                exception);
+
             throw new ProviderHostException(
                 $"Échec du provider {request.Provider.Id}.",
                 exception);
+        }
+    }
+
+    private async Task PersistStartedAsync(
+        Guid executionId,
+        string providerId,
+        string executablePath,
+        string executionDirectory,
+        string? profileId,
+        IReadOnlyList<string> arguments,
+        DateTimeOffset startedAt,
+        CancellationToken cancellationToken)
+    {
+        await File.WriteAllTextAsync(
+            Path.Combine(executionDirectory, "stdout.log"),
+            string.Empty,
+            cancellationToken);
+
+        await File.WriteAllTextAsync(
+            Path.Combine(executionDirectory, "stderr.log"),
+            string.Empty,
+            cancellationToken);
+
+        var executionRecord = new
+        {
+            ExecutionId = executionId,
+            ProviderId = providerId,
+            ExecutablePath = executablePath,
+            ExecutionDirectory = executionDirectory,
+            Status = "running",
+            StartedAt = startedAt,
+            ProfileId = profileId,
+            Arguments = arguments
+        };
+
+        await WriteJsonAsync(
+            Path.Combine(executionDirectory, "execution.json"),
+            executionRecord,
+            cancellationToken);
+    }
+
+    private async Task TryPersistFailureAsync(
+        Guid executionId,
+        string providerId,
+        string executablePath,
+        string executionDirectory,
+        string? profileId,
+        IReadOnlyList<string> arguments,
+        DateTimeOffset startedAt,
+        TimeSpan duration,
+        string status,
+        Exception exception)
+    {
+        try
+        {
+            var executionRecord = new
+            {
+                ExecutionId = executionId,
+                ProviderId = providerId,
+                ExecutablePath = executablePath,
+                ExecutionDirectory = executionDirectory,
+                Duration = duration,
+                IsSuccess = false,
+                Status = status,
+                StartedAt = startedAt,
+                CompletedAt = DateTimeOffset.Now,
+                ProfileId = profileId,
+                Arguments = arguments,
+                Error = exception.Message,
+                ExceptionType = exception.GetType().FullName
+            };
+
+            await WriteJsonAsync(
+                Path.Combine(executionDirectory, "execution.json"),
+                executionRecord,
+                CancellationToken.None);
+        }
+        catch
+        {
+            // L'erreur d'exécution initiale reste prioritaire.
         }
     }
 
@@ -221,6 +375,7 @@ public sealed class ProviderHostService
             result.Execution.StartedAt,
             result.Execution.CompletedAt,
             result.Execution.ExitCode,
+            Status = "completed",
             result.ProfileId,
             result.Arguments,
             ArtifactCount = result.Execution.Artifacts.Count
@@ -400,6 +555,22 @@ public sealed class ProviderHostService
             if (string.Equals(
                     relativePath,
                     "context.json",
+                    StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(
+                    relativePath,
+                    "stdout.log",
+                    StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(
+                    relativePath,
+                    "stderr.log",
+                    StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(
+                    relativePath,
+                    "execution.json",
+                    StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(
+                    relativePath,
+                    "artifacts.json",
                     StringComparison.OrdinalIgnoreCase) ||
                 relativePath.StartsWith(
                     $"temp{Path.DirectorySeparatorChar}",
