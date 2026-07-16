@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using OpenDFIR.Contracts.Models;
 using OpenDFIR.Core.Interfaces;
 using OpenDFIR.ProviderHost.Exceptions;
@@ -10,8 +12,21 @@ public sealed class ProviderHostService
 {
     private readonly IProviderRunner _providerRunner;
 
-    public ProviderHostService(
-        IProviderRunner providerRunner)
+    private readonly JsonSerializerOptions _jsonOptions =
+        new()
+        {
+            WriteIndented = true,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            DefaultIgnoreCondition =
+                JsonIgnoreCondition.WhenWritingNull,
+            Converters =
+            {
+                new JsonStringEnumConverter(
+                    JsonNamingPolicy.CamelCase)
+            }
+        };
+
+    public ProviderHostService(IProviderRunner providerRunner)
     {
         _providerRunner = providerRunner;
     }
@@ -24,32 +39,12 @@ public sealed class ProviderHostService
 
         string platformKey = GetPlatformKey();
 
-        if (!request.Provider.Platforms.Any(
-                platform =>
-                    string.Equals(
-                        platform.ToString(),
-                        platformKey,
-                        StringComparison.OrdinalIgnoreCase)))
-        {
-            throw new ProviderHostException(
-                $"Le provider {request.Provider.Id} " +
-                $"n’est pas compatible avec {platformKey}.");
-        }
-
-        if (!request.Provider.EntryPoints.TryGetValue(
-                platformKey,
-                out string? relativeEntryPoint) ||
-            string.IsNullOrWhiteSpace(relativeEntryPoint))
-        {
-            throw new ProviderHostException(
-                $"Point d’entrée {platformKey} absent pour " +
-                $"{request.Provider.Id}.");
-        }
+        ValidateProvider(request.Provider, platformKey);
 
         string executablePath = Path.GetFullPath(
             Path.Combine(
                 request.PortableRoot,
-                relativeEntryPoint));
+                request.Provider.EntryPoints[platformKey]));
 
         if (!File.Exists(executablePath))
         {
@@ -57,19 +52,57 @@ public sealed class ProviderHostService
                 $"Exécutable introuvable : {executablePath}");
         }
 
-        var executableManifest =
+        Guid executionId = Guid.NewGuid();
+
+        string executionDirectory = Path.Combine(
+            request.ExecutionsRoot,
+            request.Provider.Id,
+            executionId.ToString("N"));
+
+        Directory.CreateDirectory(executionDirectory);
+
+        string contextPath =
+            Path.Combine(executionDirectory, "context.json");
+
+        if (request.InvestigationContext is not null)
+        {
+            await WriteJsonAsync(
+                contextPath,
+                request.InvestigationContext,
+                cancellationToken);
+        }
+
+        Dictionary<string, string> environment =
+            new(request.EnvironmentVariables,
+                StringComparer.OrdinalIgnoreCase)
+            {
+                ["OPENDFIR_PROVIDER_ID"] =
+                    request.Provider.Id,
+
+                ["OPENDFIR_EXECUTION_ID"] =
+                    executionId.ToString("N"),
+
+                ["OPENDFIR_OUTPUT_DIR"] =
+                    executionDirectory,
+
+                ["OPENDFIR_CONTEXT"] =
+                    request.InvestigationContext is null
+                        ? string.Empty
+                        : contextPath
+            };
+
+        ProviderManifest executableManifest =
             CreateExecutableManifest(
                 request.Provider,
                 platformKey,
                 executablePath);
 
-        using var timeoutSource =
+        using CancellationTokenSource timeoutSource =
             CreateTimeoutSource(
                 request.Timeout,
                 cancellationToken);
 
-        Stopwatch stopwatch =
-            Stopwatch.StartNew();
+        Stopwatch stopwatch = Stopwatch.StartNew();
 
         try
         {
@@ -77,18 +110,27 @@ public sealed class ProviderHostService
                 await _providerRunner.RunAsync(
                     executableManifest,
                     request.Arguments,
-                    request.WorkingDirectory,
+                    executionDirectory,
+                    environment,
                     timeoutSource.Token);
 
             stopwatch.Stop();
 
-            return new ProviderHostResult
+            var result = new ProviderHostResult
             {
+                ExecutionId = executionId,
                 ProviderId = request.Provider.Id,
                 ExecutablePath = executablePath,
+                ExecutionDirectory = executionDirectory,
                 Execution = execution,
                 Duration = stopwatch.Elapsed
             };
+
+            await PersistResultAsync(
+                result,
+                cancellationToken);
+
+            return result;
         }
         catch (OperationCanceledException exception)
             when (
@@ -109,6 +151,94 @@ public sealed class ProviderHostService
             throw new ProviderHostException(
                 $"Échec du provider {request.Provider.Id}.",
                 exception);
+        }
+    }
+
+    private async Task PersistResultAsync(
+        ProviderHostResult result,
+        CancellationToken cancellationToken)
+    {
+        await File.WriteAllTextAsync(
+            Path.Combine(
+                result.ExecutionDirectory,
+                "stdout.log"),
+            result.Execution.StandardOutput,
+            cancellationToken);
+
+        await File.WriteAllTextAsync(
+            Path.Combine(
+                result.ExecutionDirectory,
+                "stderr.log"),
+            result.Execution.StandardError,
+            cancellationToken);
+
+        var executionRecord = new
+        {
+            result.ExecutionId,
+            result.ProviderId,
+            result.ExecutablePath,
+            result.ExecutionDirectory,
+            result.Duration,
+            result.IsSuccess,
+            result.Execution.StartedAt,
+            result.Execution.CompletedAt,
+            result.Execution.ExitCode
+        };
+
+        await WriteJsonAsync(
+            Path.Combine(
+                result.ExecutionDirectory,
+                "execution.json"),
+            executionRecord,
+            cancellationToken);
+    }
+
+    private async Task WriteJsonAsync<T>(
+        string path,
+        T value,
+        CancellationToken cancellationToken)
+    {
+        await using FileStream stream = new(
+            path,
+            FileMode.Create,
+            FileAccess.Write,
+            FileShare.None,
+            64 * 1024,
+            useAsync: true);
+
+        await JsonSerializer.SerializeAsync(
+            stream,
+            value,
+            _jsonOptions,
+            cancellationToken);
+    }
+
+    private static void ValidateProvider(
+        ProviderManifest provider,
+        string platformKey)
+    {
+        bool platformSupported =
+            provider.Platforms.Any(
+                platform =>
+                    string.Equals(
+                        platform.ToString(),
+                        platformKey,
+                        StringComparison.OrdinalIgnoreCase));
+
+        if (!platformSupported)
+        {
+            throw new ProviderHostException(
+                $"Le provider {provider.Id} n'est pas " +
+                $"compatible avec {platformKey}.");
+        }
+
+        if (!provider.EntryPoints.TryGetValue(
+                platformKey,
+                out string? entryPoint) ||
+            string.IsNullOrWhiteSpace(entryPoint))
+        {
+            throw new ProviderHostException(
+                $"Point d'entrée {platformKey} absent.");
         }
     }
 
@@ -153,8 +283,7 @@ public sealed class ProviderHostService
                     "Le timeout doit être positif.");
             }
 
-            source.CancelAfter(
-                timeout.Value);
+            source.CancelAfter(timeout.Value);
         }
 
         return source;

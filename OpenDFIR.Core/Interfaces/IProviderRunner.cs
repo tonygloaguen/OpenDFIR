@@ -8,6 +8,6 @@ public interface IProviderRunner
         ProviderManifest provider,
         IReadOnlyList<string> arguments,
         string workingDirectory,
+        IReadOnlyDictionary<string, string>? environmentVariables = null,
         CancellationToken cancellationToken = default);
 }
-

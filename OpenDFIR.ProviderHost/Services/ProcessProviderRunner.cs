@@ -10,6 +10,7 @@ public sealed class ProcessProviderRunner : IProviderRunner
         ProviderManifest provider,
         IReadOnlyList<string> arguments,
         string workingDirectory,
+        IReadOnlyDictionary<string, string>? environmentVariables = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(provider);
@@ -24,22 +25,19 @@ public sealed class ProcessProviderRunner : IProviderRunner
             string.IsNullOrWhiteSpace(executablePath))
         {
             throw new InvalidOperationException(
-                $"Le provider {provider.Id} ne possède pas " +
-                $"de point d’entrée pour {platformKey}.");
+                $"Point d'entrée absent pour {platformKey}.");
         }
 
         if (!Path.IsPathRooted(executablePath))
         {
             executablePath = Path.GetFullPath(
-                Path.Combine(
-                    workingDirectory,
-                    executablePath));
+                Path.Combine(workingDirectory, executablePath));
         }
 
         if (!File.Exists(executablePath))
         {
             throw new FileNotFoundException(
-                "L’exécutable du provider est introuvable.",
+                "L'exécutable du provider est introuvable.",
                 executablePath);
         }
 
@@ -60,8 +58,15 @@ public sealed class ProcessProviderRunner : IProviderRunner
             startInfo.ArgumentList.Add(argument);
         }
 
-        DateTimeOffset startedAt =
-            DateTimeOffset.Now;
+        if (environmentVariables is not null)
+        {
+            foreach (var variable in environmentVariables)
+            {
+                startInfo.Environment[variable.Key] = variable.Value;
+            }
+        }
+
+        DateTimeOffset startedAt = DateTimeOffset.Now;
 
         using Process process = new()
         {
@@ -72,21 +77,18 @@ public sealed class ProcessProviderRunner : IProviderRunner
         if (!process.Start())
         {
             throw new InvalidOperationException(
-                $"Impossible de démarrer le provider {provider.Id}.");
+                $"Impossible de démarrer {provider.Id}.");
         }
 
-        Task<string> standardOutputTask =
-            process.StandardOutput.ReadToEndAsync(
-                cancellationToken);
+        Task<string> stdoutTask =
+            process.StandardOutput.ReadToEndAsync(cancellationToken);
 
-        Task<string> standardErrorTask =
-            process.StandardError.ReadToEndAsync(
-                cancellationToken);
+        Task<string> stderrTask =
+            process.StandardError.ReadToEndAsync(cancellationToken);
 
         try
         {
-            await process.WaitForExitAsync(
-                cancellationToken);
+            await process.WaitForExitAsync(cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -94,23 +96,17 @@ public sealed class ProcessProviderRunner : IProviderRunner
             throw;
         }
 
-        string standardOutput =
-            await standardOutputTask;
-
-        string standardError =
-            await standardErrorTask;
-
-        DateTimeOffset completedAt =
-            DateTimeOffset.Now;
+        string stdout = await stdoutTask;
+        string stderr = await stderrTask;
 
         return new ProviderExecutionResult
         {
             ProviderId = provider.Id,
             StartedAt = startedAt,
-            CompletedAt = completedAt,
+            CompletedAt = DateTimeOffset.Now,
             ExitCode = process.ExitCode,
-            StandardOutput = standardOutput,
-            StandardError = standardError
+            StandardOutput = stdout,
+            StandardError = stderr
         };
     }
 
@@ -127,24 +123,21 @@ public sealed class ProcessProviderRunner : IProviderRunner
         }
 
         throw new PlatformNotSupportedException(
-            "OpenDFIR Provider Host prend actuellement " +
-            "en charge Windows et Linux.");
+            "Seuls Windows et Linux sont pris en charge.");
     }
 
-    private static void TryKillProcessTree(
-        Process process)
+    private static void TryKillProcessTree(Process process)
     {
         try
         {
             if (!process.HasExited)
             {
-                process.Kill(
-                    entireProcessTree: true);
+                process.Kill(entireProcessTree: true);
             }
         }
         catch
         {
-            // L’annulation initiale reste l’erreur principale.
+            // L'annulation reste l'erreur principale.
         }
     }
 }

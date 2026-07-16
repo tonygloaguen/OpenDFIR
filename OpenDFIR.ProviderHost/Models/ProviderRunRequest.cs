@@ -1,4 +1,5 @@
 using OpenDFIR.Contracts.Models;
+using OpenDFIR.Investigation.Models;
 
 namespace OpenDFIR.ProviderHost.Models;
 
@@ -8,7 +9,9 @@ public sealed class ProviderRunRequest
 
     public required string PortableRoot { get; init; }
 
-    public required string WorkingDirectory { get; init; }
+    public required string ExecutionsRoot { get; init; }
+
+    public InvestigationContext? InvestigationContext { get; init; }
 
     public IReadOnlyList<string> Arguments { get; init; } = [];
 

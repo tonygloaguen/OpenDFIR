@@ -24,26 +24,74 @@ public sealed class ProviderHostServiceTests
             ProviderManifest provider =
                 CreateProvider(executablePath);
 
-            var runner = new FakeProviderRunner();
-            var host = new ProviderHostService(runner);
+            var runner =
+                new FakeProviderRunner();
 
-            var request = new ProviderRunRequest
-            {
-                Provider = provider,
-                PortableRoot = temporaryDirectory,
-                WorkingDirectory = temporaryDirectory,
-                Arguments = ["--test"]
-            };
+            var host =
+                new ProviderHostService(runner);
+
+            var request =
+                new ProviderRunRequest
+                {
+                    Provider = provider,
+                    PortableRoot = temporaryDirectory,
+                    ExecutionsRoot = temporaryDirectory,
+                    Arguments = ["--test"]
+                };
 
             ProviderHostResult result =
                 await host.RunAsync(request);
 
             Assert.True(result.IsSuccess);
-            Assert.Equal("test-provider", result.ProviderId);
-            Assert.Equal(0, result.Execution.ExitCode);
+
+            Assert.Equal(
+                "test-provider",
+                result.ProviderId);
+
+            Assert.Equal(
+                0,
+                result.Execution.ExitCode);
+
             Assert.Equal(
                 ["--test"],
                 runner.ReceivedArguments);
+
+            Assert.Equal(
+                "test-provider",
+                runner.ReceivedEnvironmentVariables[
+                    "OPENDFIR_PROVIDER_ID"]);
+
+            Assert.False(
+                string.IsNullOrWhiteSpace(
+                    runner.ReceivedEnvironmentVariables[
+                        "OPENDFIR_EXECUTION_ID"]));
+
+            Assert.Equal(
+                result.ExecutionDirectory,
+                runner.ReceivedEnvironmentVariables[
+                    "OPENDFIR_OUTPUT_DIR"]);
+
+            Assert.True(
+                Directory.Exists(
+                    result.ExecutionDirectory));
+
+            Assert.True(
+                File.Exists(
+                    Path.Combine(
+                        result.ExecutionDirectory,
+                        "stdout.log")));
+
+            Assert.True(
+                File.Exists(
+                    Path.Combine(
+                        result.ExecutionDirectory,
+                        "stderr.log")));
+
+            Assert.True(
+                File.Exists(
+                    Path.Combine(
+                        result.ExecutionDirectory,
+                        "execution.json")));
         }
         finally
         {
@@ -64,15 +112,17 @@ public sealed class ProviderHostServiceTests
             ProviderManifest provider =
                 CreateProvider("missing.exe");
 
-            var host = new ProviderHostService(
-                new FakeProviderRunner());
+            var host =
+                new ProviderHostService(
+                    new FakeProviderRunner());
 
-            var request = new ProviderRunRequest
-            {
-                Provider = provider,
-                PortableRoot = temporaryDirectory,
-                WorkingDirectory = temporaryDirectory
-            };
+            var request =
+                new ProviderRunRequest
+                {
+                    Provider = provider,
+                    PortableRoot = temporaryDirectory,
+                    ExecutionsRoot = temporaryDirectory
+                };
 
             await Assert.ThrowsAsync<ProviderHostException>(
                 () => host.RunAsync(request));
@@ -105,18 +155,20 @@ public sealed class ProviderHostServiceTests
             Version = "1.0.0",
             Category = ProviderCategory.Analysis,
             Platforms = [platform],
-            EntryPoints = new Dictionary<string, string>
-            {
-                [platformKey] = executablePath
-            }
+            EntryPoints =
+                new Dictionary<string, string>
+                {
+                    [platformKey] = executablePath
+                }
         };
     }
 
     private static string CreateTemporaryDirectory()
     {
-        string path = Path.Combine(
-            Path.GetTempPath(),
-            $"opendfir-host-{Guid.NewGuid():N}");
+        string path =
+            Path.Combine(
+                Path.GetTempPath(),
+                $"opendfir-host-{Guid.NewGuid():N}");
 
         Directory.CreateDirectory(path);
 
@@ -131,9 +183,10 @@ public sealed class ProviderHostServiceTests
                 ? ".exe"
                 : string.Empty;
 
-        string path = Path.Combine(
-            directory,
-            $"fake-provider{extension}");
+        string path =
+            Path.Combine(
+                directory,
+                $"fake-provider{extension}");
 
         File.WriteAllBytes(
             path,
@@ -147,15 +200,30 @@ public sealed class ProviderHostServiceTests
     {
         public IReadOnlyList<string>
             ReceivedArguments
-        { get; private set; } = [];
+        { get; private set; } =
+                [];
+
+        public IReadOnlyDictionary<string, string>
+            ReceivedEnvironmentVariables
+        { get; private set; } =
+                new Dictionary<string, string>();
 
         public Task<ProviderExecutionResult> RunAsync(
             ProviderManifest provider,
             IReadOnlyList<string> arguments,
             string workingDirectory,
+            IReadOnlyDictionary<string, string>?
+                environmentVariables = null,
             CancellationToken cancellationToken = default)
         {
-            ReceivedArguments = arguments.ToArray();
+            ReceivedArguments =
+                arguments.ToArray();
+
+            ReceivedEnvironmentVariables =
+                environmentVariables is null
+                    ? new Dictionary<string, string>()
+                    : new Dictionary<string, string>(
+                        environmentVariables);
 
             DateTimeOffset now =
                 DateTimeOffset.Now;
