@@ -16,7 +16,10 @@ public sealed class VolumeInfo
 
     public string HealthStatus { get; init; } = string.Empty;
 
-    public bool IsBitLocker { get; set; }
+    public BitLockerInfo? BitLocker { get; set; }
+
+    public bool IsBitLockerEncrypted =>
+        BitLocker?.IsEncrypted == true;
 
     public double SizeGigabytes =>
         Math.Round(SizeBytes / 1024d / 1024d / 1024d, 2);

@@ -1,10 +1,12 @@
+using OpenDFIR.Investigation.Models;
 using OpenDFIR.Investigation.Windows;
 
 Console.WriteLine("OpenDFIR Diagnostics");
 Console.WriteLine("====================");
 Console.WriteLine();
 
-var diskService = new WindowsDiskDiscoveryService();
+var diskService =
+    new WindowsDiskDiscoveryService();
 
 var volumeService =
     new WindowsVolumeDiscoveryService();
@@ -13,9 +15,15 @@ var partitionService =
     new WindowsPartitionDiscoveryService(
         volumeService);
 
-var disks = await diskService.DiscoverAsync();
+var bitLockerService =
+    new WindowsBitLockerDetectionService();
 
-Console.WriteLine($"Disques détectés : {disks.Count}");
+var disks =
+    await diskService.DiscoverAsync();
+
+Console.WriteLine(
+    $"Disques détectés : {disks.Count}");
+
 Console.WriteLine();
 
 foreach (var disk in disks)
@@ -35,17 +43,17 @@ foreach (var disk in disks)
     Console.WriteLine(
         $"  Santé     : {disk.HealthStatus}");
 
-    IReadOnlyList<OpenDFIR.Investigation.Models.PartitionInfo>
-        partitions =
-            await partitionService.DiscoverAsync(
-                disk.Number);
+    IReadOnlyList<PartitionInfo> partitions =
+        await partitionService.DiscoverAsync(
+            disk.Number);
 
     Console.WriteLine(
         $"  Partitions: {partitions.Count}");
 
-    foreach (var partition in partitions)
+    foreach (PartitionInfo partition in partitions)
     {
         Console.WriteLine();
+
         Console.WriteLine(
             $"    Partition {partition.Number}");
 
@@ -69,6 +77,10 @@ foreach (var disk in disks)
 
         if (partition.Volume is not null)
         {
+            partition.Volume.BitLocker =
+                await bitLockerService.DetectAsync(
+                    partition.Volume.DriveLetter);
+
             Console.WriteLine(
                 $"      Label       : {partition.Volume.Label}");
 
@@ -77,6 +89,31 @@ foreach (var disk in disks)
 
             Console.WriteLine(
                 $"      Libre       : {partition.Volume.FreeGigabytes} Go");
+
+            Console.WriteLine(
+                $"      BitLocker   : {partition.Volume.IsBitLockerEncrypted}");
+
+            Console.WriteLine(
+                $"      Protection  : {partition.Volume.BitLocker.ProtectionStatus}");
+
+            Console.WriteLine(
+                $"      Conversion  : {partition.Volume.BitLocker.ConversionStatus}");
+
+            Console.WriteLine(
+                $"      Verrouillage: {partition.Volume.BitLocker.LockStatus}");
+
+            Console.WriteLine(
+                $"      Méthode     : {partition.Volume.BitLocker.EncryptionMethod}");
+
+            Console.WriteLine(
+                $"      Chiffrement : {partition.Volume.BitLocker.EncryptionPercentage} %");
+
+            if (!string.IsNullOrWhiteSpace(
+                    partition.Volume.BitLocker.ErrorMessage))
+            {
+                Console.WriteLine(
+                    $"      Erreur      : {partition.Volume.BitLocker.ErrorMessage}");
+            }
         }
         else
         {
