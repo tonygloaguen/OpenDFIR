@@ -2,19 +2,21 @@ namespace OpenDFIR.Investigation.Models;
 
 public sealed class InvestigationContext
 {
-    public Guid Id { get; } = Guid.NewGuid();
+    public Guid Id { get; init; } = Guid.NewGuid();
 
-    public DateTimeOffset StartedAt { get; } =
+    public DateTimeOffset StartedAt { get; init; } =
         DateTimeOffset.Now;
 
+    public DateTimeOffset? CompletedAt { get; set; }
+
     public string ComputerName { get; set; } =
-        string.Empty;
+        Environment.MachineName;
 
     public string OperatingSystem { get; set; } =
-        string.Empty;
+        Environment.OSVersion.ToString();
 
     public string CurrentUser { get; set; } =
-        string.Empty;
+        Environment.UserName;
 
     public string Investigator { get; set; } =
         string.Empty;

@@ -34,10 +34,14 @@ public sealed class PhysicalDisk
     public bool IsUsb =>
         BusType == DiskBusType.Usb;
 
-    public bool IsBitLocker { get; set; }
+    public bool IsBitLocker =>
+        Partitions.Exists(
+            partition =>
+                partition.Volume?.IsBitLockerEncrypted == true);
 
     public List<PartitionInfo> Partitions { get; } = [];
 
     public double SizeGigabytes =>
         Math.Round(SizeBytes / 1024d / 1024d / 1024d, 2);
 }
+

@@ -65,9 +65,10 @@ public sealed class WindowsVolumeDiscoveryService :
                         instance,
                         "SizeRemaining"),
 
-                    HealthStatus = GetString(
-                        instance,
-                        "HealthStatus")
+                    HealthStatus = DiskInfoMapper.MapHealthStatus(
+                        GetUInt16(
+                            instance,
+                            "HealthStatus"))
                 });
         }
 
@@ -117,6 +118,19 @@ public sealed class WindowsVolumeDiscoveryService :
                ?? string.Empty;
     }
 
+
+    private static ushort GetUInt16(
+        CimInstance instance,
+        string propertyName)
+    {
+        object? value = GetValue(
+            instance,
+            propertyName);
+
+        return value is null
+            ? (ushort)0
+            : Convert.ToUInt16(value);
+    }
     private static ulong GetUInt64(
         CimInstance instance,
         string propertyName)
@@ -128,5 +142,6 @@ public sealed class WindowsVolumeDiscoveryService :
             : Convert.ToUInt64(value);
     }
 }
+
 
 

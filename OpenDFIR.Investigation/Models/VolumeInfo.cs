@@ -1,3 +1,5 @@
+using OpenDFIR.Investigation.Enums;
+
 namespace OpenDFIR.Investigation.Models;
 
 public sealed class VolumeInfo
@@ -14,7 +16,8 @@ public sealed class VolumeInfo
 
     public ulong FreeBytes { get; init; }
 
-    public string HealthStatus { get; init; } = string.Empty;
+    public DiskHealthStatus HealthStatus { get; init; } =
+        DiskHealthStatus.Unknown;
 
     public BitLockerInfo? BitLocker { get; set; }
 
