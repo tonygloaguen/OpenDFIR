@@ -1,0 +1,115 @@
+{
+  "id": "zimmerman-evtx",
+  "name": "Zimmerman EvtxECmd",
+  "version": "2026.5.0",
+  "category": "analysis",
+  "platforms": [
+    "windows"
+  ],
+  "requiresAdministrator": false,
+  "executionMode": "commandLine",
+  "entryPoints": {
+    "windows": "Tools/Zimmerman/net9/EvtxeCmd/EvtxECmd.exe"
+  },
+  "inputTypes": [
+    "evtx-file",
+    "evtx-directory"
+  ],
+  "outputTypes": [
+    "csv",
+    "json"
+  ],
+  "executionProfiles": [
+    {
+      "id": "file-csv",
+      "name": "Analyser un fichier EVTX vers CSV",
+      "description": "Analyse un journal EVTX sélectionné et produit un export CSV dans le workspace isolé.",
+      "inputMode": "file",
+      "allowedExtensions": [
+        ".evtx"
+      ],
+      "arguments": [
+        "-f",
+        "{OPENDFIR_INPUT_PATH}",
+        "--csv",
+        "{OPENDFIR_RESULTS_DIR}",
+        "--csvf",
+        "EvtxECmd.csv",
+        "--maps",
+        "{OPENDFIR_MAPS_DIR}"
+      ],
+      "timeoutSeconds": 600,
+      "outputPatterns": [
+        "results/*.csv"
+      ]
+    },
+    {
+      "id": "directory-csv",
+      "name": "Analyser un dossier EVTX vers CSV",
+      "description": "Analyse récursivement un dossier sélectionné et produit un export CSV dans le workspace isolé.",
+      "inputMode": "directory",
+      "arguments": [
+        "-d",
+        "{OPENDFIR_INPUT_PATH}",
+        "--csv",
+        "{OPENDFIR_RESULTS_DIR}",
+        "--csvf",
+        "EvtxECmd.csv",
+        "--maps",
+        "{OPENDFIR_MAPS_DIR}"
+      ],
+      "timeoutSeconds": 1800,
+      "outputPatterns": [
+        "results/*.csv"
+      ]
+    },
+    {
+      "id": "file-json-full",
+      "name": "Analyser un fichier EVTX vers JSON complet",
+      "description": "Analyse un journal EVTX sélectionné et exporte toutes les données disponibles au format JSON.",
+      "inputMode": "file",
+      "allowedExtensions": [
+        ".evtx"
+      ],
+      "arguments": [
+        "-f",
+        "{OPENDFIR_INPUT_PATH}",
+        "--json",
+        "{OPENDFIR_RESULTS_DIR}",
+        "--jsonf",
+        "EvtxECmd.json",
+        "--fj",
+        "--maps",
+        "{OPENDFIR_MAPS_DIR}"
+      ],
+      "timeoutSeconds": 600,
+      "outputPatterns": [
+        "results/*.json"
+      ]
+    },
+    {
+      "id": "directory-json-full",
+      "name": "Analyser un dossier EVTX vers JSON complet",
+      "description": "Analyse récursivement un dossier sélectionné et exporte toutes les données disponibles au format JSON.",
+      "inputMode": "directory",
+      "arguments": [
+        "-d",
+        "{OPENDFIR_INPUT_PATH}",
+        "--json",
+        "{OPENDFIR_RESULTS_DIR}",
+        "--jsonf",
+        "EvtxECmd.json",
+        "--fj",
+        "--maps",
+        "{OPENDFIR_MAPS_DIR}"
+      ],
+      "timeoutSeconds": 1800,
+      "outputPatterns": [
+        "results/*.json"
+      ]
+    }
+  ],
+  "sha256": {
+    "windows": "DE169B2AC7F6B1E54A684E0CDDDA30223651937B75941B21EA53A98F5A2502EE"
+  }
+}

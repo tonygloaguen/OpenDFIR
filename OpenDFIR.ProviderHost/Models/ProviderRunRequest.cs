@@ -15,6 +15,8 @@ public sealed class ProviderRunRequest
 
     public string? ProfileId { get; init; }
 
+    public string? InputPath { get; init; }
+
     public IReadOnlyList<string> Arguments { get; init; } = [];
 
     public TimeSpan? Timeout { get; init; }

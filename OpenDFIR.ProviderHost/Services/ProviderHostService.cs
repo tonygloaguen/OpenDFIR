@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using OpenDFIR.Contracts.Enums;
 using OpenDFIR.Contracts.Models;
 using OpenDFIR.Core.Interfaces;
 using OpenDFIR.ProviderHost.Exceptions;
@@ -56,6 +57,10 @@ public sealed class ProviderHostService
                 $"Exécutable introuvable : {executablePath}");
         }
 
+        string? inputPath = ResolveInputPath(
+            profile,
+            request.InputPath);
+
         Guid executionId = Guid.NewGuid();
 
         string executionDirectory = Path.Combine(
@@ -67,6 +72,11 @@ public sealed class ProviderHostService
 
         Directory.CreateDirectory(
             Path.Combine(executionDirectory, "temp"));
+
+        string resultsDirectory =
+            Path.Combine(executionDirectory, "results");
+
+        Directory.CreateDirectory(resultsDirectory);
 
         string contextPath =
             Path.Combine(executionDirectory, "context.json");
@@ -91,6 +101,25 @@ public sealed class ProviderHostService
 
                 ["OPENDFIR_OUTPUT_DIR"] =
                     executionDirectory,
+
+                ["OPENDFIR_RESULTS_DIR"] =
+                    resultsDirectory,
+
+                ["OPENDFIR_PORTABLE_ROOT"] =
+                    Path.GetFullPath(request.PortableRoot),
+
+                ["OPENDFIR_TOOL_DIR"] =
+                    Path.GetDirectoryName(executablePath)
+                    ?? request.PortableRoot,
+
+                ["OPENDFIR_MAPS_DIR"] =
+                    Path.Combine(
+                        Path.GetDirectoryName(executablePath)
+                        ?? request.PortableRoot,
+                        "Maps"),
+
+                ["OPENDFIR_INPUT_PATH"] =
+                    inputPath ?? string.Empty,
 
                 ["OPENDFIR_CONTEXT"] =
                     request.InvestigationContext is null
@@ -124,6 +153,7 @@ public sealed class ProviderHostService
             executablePath,
             executionDirectory,
             request.ProfileId,
+            inputPath,
             expandedArguments,
             hostStartedAt,
             cancellationToken);
@@ -171,6 +201,7 @@ public sealed class ProviderHostService
                 ExecutablePath = executablePath,
                 ExecutionDirectory = executionDirectory,
                 ProfileId = request.ProfileId,
+                InputPath = inputPath,
                 Arguments = expandedArguments,
                 Execution = execution,
                 Duration = stopwatch.Elapsed
@@ -195,6 +226,7 @@ public sealed class ProviderHostService
                 executablePath,
                 executionDirectory,
                 request.ProfileId,
+                inputPath,
                 expandedArguments,
                 hostStartedAt,
                 stopwatch.Elapsed,
@@ -216,6 +248,7 @@ public sealed class ProviderHostService
                 executablePath,
                 executionDirectory,
                 request.ProfileId,
+                inputPath,
                 expandedArguments,
                 hostStartedAt,
                 stopwatch.Elapsed,
@@ -236,6 +269,7 @@ public sealed class ProviderHostService
                 executablePath,
                 executionDirectory,
                 request.ProfileId,
+                inputPath,
                 expandedArguments,
                 hostStartedAt,
                 stopwatch.Elapsed,
@@ -254,6 +288,7 @@ public sealed class ProviderHostService
                 executablePath,
                 executionDirectory,
                 request.ProfileId,
+                inputPath,
                 expandedArguments,
                 hostStartedAt,
                 stopwatch.Elapsed,
@@ -272,6 +307,7 @@ public sealed class ProviderHostService
         string executablePath,
         string executionDirectory,
         string? profileId,
+        string? inputPath,
         IReadOnlyList<string> arguments,
         DateTimeOffset startedAt,
         CancellationToken cancellationToken)
@@ -295,6 +331,7 @@ public sealed class ProviderHostService
             Status = "running",
             StartedAt = startedAt,
             ProfileId = profileId,
+            InputPath = inputPath,
             Arguments = arguments
         };
 
@@ -310,6 +347,7 @@ public sealed class ProviderHostService
         string executablePath,
         string executionDirectory,
         string? profileId,
+        string? inputPath,
         IReadOnlyList<string> arguments,
         DateTimeOffset startedAt,
         TimeSpan duration,
@@ -330,6 +368,7 @@ public sealed class ProviderHostService
                 StartedAt = startedAt,
                 CompletedAt = DateTimeOffset.Now,
                 ProfileId = profileId,
+                InputPath = inputPath,
                 Arguments = arguments,
                 Error = exception.Message,
                 ExceptionType = exception.GetType().FullName
@@ -377,6 +416,7 @@ public sealed class ProviderHostService
             result.Execution.ExitCode,
             Status = "completed",
             result.ProfileId,
+            result.InputPath,
             result.Arguments,
             ArtifactCount = result.Execution.Artifacts.Count
         };
@@ -532,6 +572,84 @@ public sealed class ProviderHostService
 
         return matches[0];
     }
+
+    private static string? ResolveInputPath(
+        ProviderExecutionProfile? profile,
+        string? requestedInputPath)
+    {
+        ProviderInputMode inputMode =
+            profile?.InputMode ?? ProviderInputMode.None;
+
+        if (inputMode == ProviderInputMode.None)
+        {
+            if (!string.IsNullOrWhiteSpace(requestedInputPath))
+            {
+                throw new ProviderHostException(
+                    "Le profil sélectionné n'accepte pas de source.");
+            }
+
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(requestedInputPath))
+        {
+            throw new ProviderHostException(
+                $"Le profil {profile!.Id} exige une source " +
+                $"{GetInputModeText(inputMode)}.");
+        }
+
+        string inputPath = Path.GetFullPath(
+            requestedInputPath);
+
+        if (inputMode == ProviderInputMode.File)
+        {
+            if (!File.Exists(inputPath))
+            {
+                throw new ProviderHostException(
+                    $"Fichier source introuvable : {inputPath}");
+            }
+
+            if (profile!.AllowedExtensions.Count > 0 &&
+                !profile.AllowedExtensions.Any(
+                    extension =>
+                        string.Equals(
+                            NormalizeExtension(extension),
+                            Path.GetExtension(inputPath),
+                            StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new ProviderHostException(
+                    $"Extension de source non autorisée pour " +
+                    $"{profile.Id} : {Path.GetExtension(inputPath)}");
+            }
+        }
+        else if (!Directory.Exists(inputPath))
+        {
+            throw new ProviderHostException(
+                $"Dossier source introuvable : {inputPath}");
+        }
+
+        return inputPath;
+    }
+
+    private static string NormalizeExtension(string extension)
+    {
+        string trimmed = extension.Trim();
+
+        if (trimmed.StartsWith("*.", StringComparison.Ordinal))
+        {
+            return trimmed[1..];
+        }
+
+        return trimmed.StartsWith(".", StringComparison.Ordinal)
+            ? trimmed
+            : $".{trimmed}";
+    }
+
+    private static string GetInputModeText(
+        ProviderInputMode inputMode) =>
+        inputMode == ProviderInputMode.File
+            ? "sous forme de fichier"
+            : "sous forme de dossier";
 
     private static async Task<IReadOnlyList<Artifact>>
         CollectArtifactsAsync(

@@ -14,6 +14,8 @@ public sealed class ProviderHostResult
 
     public string? ProfileId { get; init; }
 
+    public string? InputPath { get; init; }
+
     public IReadOnlyList<string> Arguments { get; init; } = [];
 
     public required ProviderExecutionResult Execution { get; init; }

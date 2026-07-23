@@ -25,6 +25,7 @@ public sealed class MainWindowViewModel : ViewModelBase
 
     private string _portableRoot = string.Empty;
     private string _dataRoot = string.Empty;
+    private string _selectedInputPath = string.Empty;
     private string _lastExecutionDirectory = string.Empty;
     private ProviderItemViewModel? _selectedProvider;
     private ProviderExecutionProfile? _selectedExecutionProfile;
@@ -177,9 +178,11 @@ public sealed class MainWindowViewModel : ViewModelBase
             _selectedProvider = value;
             _selectedExecutionProfile =
                 value?.Manifest.ExecutionProfiles.FirstOrDefault();
+            _selectedInputPath = string.Empty;
 
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedExecutionProfile));
+            NotifyInputSelectionChanged();
             OnPropertyChanged(nameof(RunButtonText));
             RunProviderCommand.NotifyCanExecuteChanged();
         }
@@ -198,10 +201,44 @@ public sealed class MainWindowViewModel : ViewModelBase
             }
 
             _selectedExecutionProfile = value;
+            _selectedInputPath = string.Empty;
+            OnPropertyChanged();
+            NotifyInputSelectionChanged();
+            RunProviderCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    public string SelectedInputPath
+    {
+        get => _selectedInputPath;
+        private set
+        {
+            if (_selectedInputPath == value)
+            {
+                return;
+            }
+
+            _selectedInputPath = value;
             OnPropertyChanged();
             RunProviderCommand.NotifyCanExecuteChanged();
         }
     }
+
+    public bool ProfileRequiresInput =>
+        SelectedExecutionProfile is
+        {
+            InputMode: not ProviderInputMode.None
+        };
+
+    public bool CanSelectProviderInput =>
+        !IsProviderRunning &&
+        ProfileRequiresInput;
+
+    public string InputSelectionButtonText =>
+        SelectedExecutionProfile?.InputMode ==
+            ProviderInputMode.File
+            ? "Choisir un fichier…"
+            : "Choisir un dossier…";
 
     public string RunButtonText =>
         SelectedProvider?.Manifest.ExecutionMode ==
@@ -223,6 +260,7 @@ public sealed class MainWindowViewModel : ViewModelBase
             OnPropertyChanged();
             OnPropertyChanged(nameof(CanSelectDataRoot));
             OnPropertyChanged(nameof(CanChangeExecutionSelection));
+            OnPropertyChanged(nameof(CanSelectProviderInput));
             RunProviderCommand.NotifyCanExecuteChanged();
             CancelProviderCommand.NotifyCanExecuteChanged();
         }
@@ -335,6 +373,75 @@ public sealed class MainWindowViewModel : ViewModelBase
         DiscoveryErrors.Add(StatusMessage);
     }
 
+    public bool TrySetProviderInputPath(string? selectedPath)
+    {
+        if (!CanSelectProviderInput ||
+            SelectedExecutionProfile is null)
+        {
+            StatusMessage =
+                "La source ne peut pas être modifiée " +
+                "pour le profil actuel.";
+
+            return false;
+        }
+
+        try
+        {
+            string inputPath = Path.GetFullPath(
+                selectedPath
+                ?? throw new ArgumentException(
+                    "Aucun chemin local n'a été sélectionné."));
+
+            if (SelectedExecutionProfile.InputMode ==
+                    ProviderInputMode.File)
+            {
+                if (!File.Exists(inputPath))
+                {
+                    throw new FileNotFoundException(
+                        "Le fichier source est introuvable.",
+                        inputPath);
+                }
+
+                if (SelectedExecutionProfile
+                        .AllowedExtensions.Count > 0 &&
+                    !SelectedExecutionProfile.AllowedExtensions.Any(
+                        extension =>
+                            string.Equals(
+                                NormalizeExtension(extension),
+                                Path.GetExtension(inputPath),
+                                StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new InvalidDataException(
+                        "Le fichier sélectionné n'a pas une " +
+                        "extension autorisée.");
+                }
+            }
+            else if (!Directory.Exists(inputPath))
+            {
+                throw new DirectoryNotFoundException(
+                    $"Le dossier source est introuvable : {inputPath}");
+            }
+
+            SelectedInputPath = inputPath;
+            StatusMessage = $"Source sélectionnée : {inputPath}";
+
+            return true;
+        }
+        catch (Exception exception)
+        {
+            ReportProviderInputSelectionError(exception.Message);
+            return false;
+        }
+    }
+
+    public void ReportProviderInputSelectionError(string message)
+    {
+        StatusMessage =
+            $"Source d'analyse invalide : {message}";
+
+        DiscoveryErrors.Add(StatusMessage);
+    }
+
     private bool CanRunSelectedProvider()
     {
         if (IsProviderRunning ||
@@ -343,9 +450,15 @@ public sealed class MainWindowViewModel : ViewModelBase
             return false;
         }
 
-        return SelectedProvider.Manifest.ExecutionMode ==
-               ProviderExecutionMode.Interactive ||
-               SelectedExecutionProfile is not null;
+        if (SelectedProvider.Manifest.ExecutionMode ==
+            ProviderExecutionMode.Interactive)
+        {
+            return true;
+        }
+
+        return SelectedExecutionProfile is not null &&
+               (!ProfileRequiresInput ||
+                !string.IsNullOrWhiteSpace(SelectedInputPath));
     }
 
     private async Task RunSelectedProviderAsync()
@@ -432,7 +545,11 @@ public sealed class MainWindowViewModel : ViewModelBase
                         PortableRoot = PortableRoot,
                         ExecutionsRoot = executionsRoot,
                         InvestigationContext = context,
-                        ProfileId = profile?.Id
+                        ProfileId = profile?.Id,
+                        InputPath = profile?.InputMode ==
+                                    ProviderInputMode.None
+                            ? null
+                            : SelectedInputPath
                     },
                     _providerCancellationSource.Token);
 
@@ -613,5 +730,27 @@ public sealed class MainWindowViewModel : ViewModelBase
 
         Directory.CreateDirectory(
             Path.Combine(dataRoot, "exports"));
+    }
+
+    private void NotifyInputSelectionChanged()
+    {
+        OnPropertyChanged(nameof(SelectedInputPath));
+        OnPropertyChanged(nameof(ProfileRequiresInput));
+        OnPropertyChanged(nameof(CanSelectProviderInput));
+        OnPropertyChanged(nameof(InputSelectionButtonText));
+    }
+
+    private static string NormalizeExtension(string extension)
+    {
+        string trimmed = extension.Trim();
+
+        if (trimmed.StartsWith("*.", StringComparison.Ordinal))
+        {
+            return trimmed[1..];
+        }
+
+        return trimmed.StartsWith(".", StringComparison.Ordinal)
+            ? trimmed
+            : $".{trimmed}";
     }
 }

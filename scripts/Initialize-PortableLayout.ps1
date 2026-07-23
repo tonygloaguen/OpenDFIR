@@ -145,3 +145,55 @@ else {
     Write-Host 'DFIR-ORC : présence et SHA-256 validés.' `
         -ForegroundColor Green
 }
+
+$evtxECmdRoot = Join-Path `
+    $resolvedPortableRoot `
+    'Tools\Zimmerman\net9\EvtxeCmd'
+
+$evtxECmdPath = Join-Path `
+    $evtxECmdRoot `
+    'EvtxECmd.exe'
+
+$expectedEvtxECmdHash =
+    'DE169B2AC7F6B1E54A684E0CDDDA30223651937B75941B21EA53A98F5A2502EE'
+
+if (-not (Test-Path -LiteralPath $evtxECmdPath -PathType Leaf)) {
+    Write-Warning "EvtxECmd est absent : $evtxECmdPath"
+    Write-Warning 'OpenDFIR démarrera normalement, mais le provider sera indisponible.'
+}
+else {
+    $requiredEvtxECmdPaths = @(
+        (Join-Path $evtxECmdRoot 'EvtxECmd.dll')
+        (Join-Path $evtxECmdRoot 'EvtxECmd.runtimeconfig.json')
+        (Join-Path $evtxECmdRoot 'Maps')
+    )
+
+    $missingEvtxECmdPaths = @(
+        $requiredEvtxECmdPaths |
+            Where-Object {
+                -not (Test-Path -LiteralPath $_)
+            }
+    )
+
+    if ($missingEvtxECmdPaths.Count -gt 0) {
+        throw "Dépendances EvtxECmd absentes : $($missingEvtxECmdPaths -join ', ')"
+    }
+
+    $actualEvtxECmdHash = (Get-FileHash `
+        -LiteralPath $evtxECmdPath `
+        -Algorithm SHA256).Hash
+
+    if ($actualEvtxECmdHash -ne $expectedEvtxECmdHash) {
+        throw "SHA-256 EvtxECmd non conforme. Attendu=$expectedEvtxECmdHash; Réel=$actualEvtxECmdHash"
+    }
+
+    $evtxECmdSignature = Get-AuthenticodeSignature `
+        -LiteralPath $evtxECmdPath
+
+    if ($evtxECmdSignature.Status -ne 'Valid') {
+        throw "Signature EvtxECmd non valide : $($evtxECmdSignature.Status)"
+    }
+
+    Write-Host 'EvtxECmd : présence, dépendances, SHA-256 et Authenticode validés.' `
+        -ForegroundColor Green
+}

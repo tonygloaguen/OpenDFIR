@@ -218,6 +218,199 @@ public sealed class ProviderHostServiceTests
     }
 
     [Fact]
+    public async Task RunAsync_ExpandsControlledInputAndPortablePaths()
+    {
+        string temporaryDirectory =
+            CreateTemporaryDirectory();
+
+        try
+        {
+            string toolDirectory = Path.Combine(
+                temporaryDirectory,
+                "tools",
+                "evtx");
+
+            Directory.CreateDirectory(toolDirectory);
+
+            string executablePath =
+                CreateFakeExecutable(toolDirectory);
+
+            string inputPath = Path.Combine(
+                temporaryDirectory,
+                "Security.evtx");
+
+            await File.WriteAllBytesAsync(
+                inputPath,
+                [0x45, 0x6C, 0x66, 0x46]);
+
+            var runner = new FakeProviderRunner();
+            var host = new ProviderHostService(runner);
+
+            ProviderHostResult result =
+                await host.RunAsync(
+                    new ProviderRunRequest
+                    {
+                        Provider =
+                            CreateInputProvider(executablePath),
+                        PortableRoot = temporaryDirectory,
+                        ExecutionsRoot = temporaryDirectory,
+                        ProfileId = "file-csv",
+                        InputPath = inputPath
+                    });
+
+            string resultsDirectory = Path.Combine(
+                result.ExecutionDirectory,
+                "results");
+
+            Assert.Equal(
+                Path.GetFullPath(inputPath),
+                result.InputPath);
+
+            Assert.Equal(
+                [
+                    "-f",
+                    Path.GetFullPath(inputPath),
+                    "--csv",
+                    resultsDirectory,
+                    "--maps",
+                    Path.Combine(toolDirectory, "Maps")
+                ],
+                runner.ReceivedArguments);
+
+            Assert.Equal(
+                resultsDirectory,
+                runner.ReceivedEnvironmentVariables[
+                    "OPENDFIR_RESULTS_DIR"]);
+
+            Assert.Equal(
+                Path.GetFullPath(temporaryDirectory),
+                runner.ReceivedEnvironmentVariables[
+                    "OPENDFIR_PORTABLE_ROOT"]);
+
+            Assert.Equal(
+                toolDirectory,
+                runner.ReceivedEnvironmentVariables[
+                    "OPENDFIR_TOOL_DIR"]);
+
+            Assert.Equal(
+                Path.Combine(toolDirectory, "Maps"),
+                runner.ReceivedEnvironmentVariables[
+                    "OPENDFIR_MAPS_DIR"]);
+
+            Assert.Equal(
+                Path.GetFullPath(inputPath),
+                runner.ReceivedEnvironmentVariables[
+                    "OPENDFIR_INPUT_PATH"]);
+
+            Assert.True(Directory.Exists(resultsDirectory));
+
+            using JsonDocument executionRecord =
+                JsonDocument.Parse(
+                    await File.ReadAllTextAsync(
+                        Path.Combine(
+                            result.ExecutionDirectory,
+                            "execution.json")));
+
+            Assert.Equal(
+                Path.GetFullPath(inputPath),
+                executionRecord.RootElement
+                    .GetProperty("inputPath")
+                    .GetString());
+        }
+        finally
+        {
+            Directory.Delete(
+                temporaryDirectory,
+                recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_RejectsMissingRequiredInput()
+    {
+        string temporaryDirectory =
+            CreateTemporaryDirectory();
+
+        try
+        {
+            string executablePath =
+                CreateFakeExecutable(temporaryDirectory);
+
+            var host = new ProviderHostService(
+                new FakeProviderRunner());
+
+            ProviderHostException exception =
+                await Assert.ThrowsAsync<ProviderHostException>(
+                    () => host.RunAsync(
+                        new ProviderRunRequest
+                        {
+                            Provider =
+                                CreateInputProvider(executablePath),
+                            PortableRoot = temporaryDirectory,
+                            ExecutionsRoot = temporaryDirectory,
+                            ProfileId = "file-csv"
+                        }));
+
+            Assert.Contains(
+                "exige une source",
+                exception.Message);
+        }
+        finally
+        {
+            Directory.Delete(
+                temporaryDirectory,
+                recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_RejectsDisallowedInputExtension()
+    {
+        string temporaryDirectory =
+            CreateTemporaryDirectory();
+
+        try
+        {
+            string executablePath =
+                CreateFakeExecutable(temporaryDirectory);
+
+            string inputPath = Path.Combine(
+                temporaryDirectory,
+                "not-an-event-log.txt");
+
+            await File.WriteAllTextAsync(
+                inputPath,
+                "test");
+
+            var host = new ProviderHostService(
+                new FakeProviderRunner());
+
+            ProviderHostException exception =
+                await Assert.ThrowsAsync<ProviderHostException>(
+                    () => host.RunAsync(
+                        new ProviderRunRequest
+                        {
+                            Provider =
+                                CreateInputProvider(executablePath),
+                            PortableRoot = temporaryDirectory,
+                            ExecutionsRoot = temporaryDirectory,
+                            ProfileId = "file-csv",
+                            InputPath = inputPath
+                        }));
+
+            Assert.Contains(
+                "Extension de source non autorisée",
+                exception.Message);
+        }
+        finally
+        {
+            Directory.Delete(
+                temporaryDirectory,
+                recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RunAsync_PersistsFailedState_WhenRunnerFails()
     {
         string temporaryDirectory =
@@ -377,6 +570,54 @@ public sealed class ProviderHostServiceTests
                     [
                         "--test",
                         "--output={OPENDFIR_OUTPUT_DIR}"
+                    ],
+                    TimeoutSeconds = 30
+                }
+            ]
+        };
+    }
+
+    private static ProviderManifest CreateInputProvider(
+        string executablePath)
+    {
+        string platformKey =
+            OperatingSystem.IsWindows()
+                ? "windows"
+                : "linux";
+
+        SupportedPlatform platform =
+            OperatingSystem.IsWindows()
+                ? SupportedPlatform.Windows
+                : SupportedPlatform.Linux;
+
+        return new ProviderManifest
+        {
+            Id = "input-provider",
+            Name = "Input Provider",
+            Version = "1.0.0",
+            Category = ProviderCategory.Analysis,
+            Platforms = [platform],
+            EntryPoints =
+                new Dictionary<string, string>
+                {
+                    [platformKey] = executablePath
+                },
+            ExecutionProfiles =
+            [
+                new ProviderExecutionProfile
+                {
+                    Id = "file-csv",
+                    Name = "File to CSV",
+                    InputMode = ProviderInputMode.File,
+                    AllowedExtensions = [".evtx"],
+                    Arguments =
+                    [
+                        "-f",
+                        "{OPENDFIR_INPUT_PATH}",
+                        "--csv",
+                        "{OPENDFIR_RESULTS_DIR}",
+                        "--maps",
+                        "{OPENDFIR_MAPS_DIR}"
                     ],
                     TimeoutSeconds = 30
                 }

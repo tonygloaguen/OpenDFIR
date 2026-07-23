@@ -114,8 +114,13 @@ public sealed class JsonProviderCatalogTests
                       "id": "safe-probe",
                       "name": "Safe probe",
                       "description": "Controlled test profile",
+                      "inputMode": "file",
+                      "allowedExtensions": [".evtx"],
                       "arguments": [
-                        "/out={OPENDFIR_OUTPUT_DIR}"
+                        "-f",
+                        "{OPENDFIR_INPUT_PATH}",
+                        "--csv",
+                        "{OPENDFIR_RESULTS_DIR}"
                       ],
                       "timeoutSeconds": 30,
                       "outputPatterns": ["*.json"]
@@ -138,8 +143,19 @@ public sealed class JsonProviderCatalogTests
             Assert.Equal("safe-probe", profile.Id);
             Assert.Equal(30, profile.TimeoutSeconds);
             Assert.Equal(
-                "/out={OPENDFIR_OUTPUT_DIR}",
-                Assert.Single(profile.Arguments));
+                ProviderInputMode.File,
+                profile.InputMode);
+            Assert.Equal(
+                ".evtx",
+                Assert.Single(profile.AllowedExtensions));
+            Assert.Equal(
+                [
+                    "-f",
+                    "{OPENDFIR_INPUT_PATH}",
+                    "--csv",
+                    "{OPENDFIR_RESULTS_DIR}"
+                ],
+                profile.Arguments);
         }
         finally
         {
