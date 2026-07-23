@@ -17,3 +17,6 @@ executions/
 
 tools/**
 !tools/README.md
+
+# Local patch archives
+*.zip
